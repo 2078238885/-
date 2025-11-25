@@ -1,0 +1,4726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Galgame剧情游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
+            overflow: hidden;
+            background: #000;
+        }
+
+        #gameContainer {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            overflow: hidden;
+            display: none;
+        }
+
+        #gameContainer.show {
+            display: block;
+        }
+
+        /* 背景层 */
+        #backgroundLayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            transition: opacity 0.5s ease;
+        }
+
+        /* 角色肖像层 */
+        #characterLayer {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 80%;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            padding: 0;
+            pointer-events: none;
+            gap: 8%;
+        }
+
+        #characterLayer.single-character {
+            justify-content: center !important;
+            align-items: flex-end !important;
+            padding: 0 !important;
+        }
+        
+        /* 单人时，确保只有一个角色容器显示 */
+        #characterLayer.single-character .character:not(.show) {
+            display: none;
+        }
+
+        .character {
+            position: relative;
+            height: 100%;
+            display: flex;
+            align-items: flex-end;
+            opacity: 0;
+            transition: opacity 0.3s ease, filter 0.3s ease, transform 0.3s ease;
+            flex-shrink: 0;
+        }
+
+        /* 双人对话时的布局 */
+        .character.left {
+            max-width: 38%;
+            width: 38%;
+            justify-content: flex-end;
+        }
+
+        .character.right {
+            max-width: 38%;
+            width: 38%;
+            justify-content: flex-start;
+        }
+
+        /* 单人对话时居中显示 */
+        .character.center {
+            max-width: 50%;
+            width: auto;
+            justify-content: center;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* 单人对话时，确保角色完全居中 */
+        #characterLayer.single-character .character.center {
+            max-width: 50%;
+            width: auto;
+            margin: 0 auto;
+            padding: 0;
+        }
+        
+        /* 确保单人时，left和right样式不影响center */
+        #characterLayer.single-character .character.center.left,
+        #characterLayer.single-character .character.center.right {
+            max-width: 50% !important;
+            width: auto !important;
+            margin: 0 auto !important;
+            padding: 0 !important;
+        }
+
+        .character.show {
+            opacity: 1;
+        }
+
+        .character.dimmed {
+            filter: brightness(0.3);
+        }
+
+        .character.bright {
+            filter: brightness(1);
+            transform: scale(1.05);
+        }
+
+        /* 小李黑色剪影样式 */
+        .character.black-silhouette img {
+            filter: brightness(0);
+            opacity: 0.8;
+        }
+
+        .character img {
+            max-height: 100%;
+            width: auto;
+            object-fit: contain;
+            image-rendering: high-quality;
+            transition: transform 0.3s ease;
+        }
+
+        /* 双人对话时的贴图大小 - 所有角色统一大小 */
+        .character.left img,
+        .character.right img {
+            transform: scale(1.3);
+            max-height: 95%;
+        }
+
+        /* 放大所有张大爷相关的贴图 */
+        .character.zhang-daye img {
+            transform: scale(1.8);
+        }
+
+        .character.left.zhang-daye img,
+        .character.right.zhang-daye img {
+            transform: scale(1.8);
+        }
+
+        .character.center.zhang-daye img {
+            transform: scale(2.0);
+        }
+
+        /* 张大爷悲伤需要额外放大 */
+        .character.zhang-daye-sad img {
+            transform: scale(2.6) !important;
+        }
+
+        .character.left.zhang-daye-sad img,
+        .character.right.zhang-daye-sad img {
+            transform: scale(2.6) !important;
+        }
+
+        .character.center.zhang-daye-sad img {
+            transform: scale(3.0) !important;
+        }
+
+        /* 单人时居中显示，更大 */
+        .character.center img {
+            transform: scale(1.5);
+            max-height: 100%;
+        }
+
+        /* 对话层 */
+        #dialogueLayer {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.7) 70%, transparent 100%);
+            padding: 30px 5% 40px;
+            min-height: 25%;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            z-index: 1000;
+        }
+
+        #speakerName {
+            color: #ffd700;
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+        }
+
+        #speakerName:empty {
+            display: none;
+        }
+
+        #dialogueText {
+            color: #fff;
+            font-size: 22px;
+            line-height: 1.8;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            min-height: 60px;
+            word-wrap: break-word;
+        }
+
+        /* 旁白样式：当没有说话者名称时，对话文本居中显示 */
+        #dialogueLayer.narrator #dialogueText {
+            text-align: center;
+            font-style: italic;
+            color: #e0e0e0;
+        }
+
+        #dialogueLayer.narrator #speakerName {
+            display: none;
+        }
+
+        /* 点击继续提示 */
+        #continueHint {
+            position: absolute;
+            bottom: 20px;
+            right: 5%;
+            color: #fff;
+            font-size: 18px;
+            opacity: 0.7;
+            animation: blink 1.5s infinite;
+            pointer-events: none;
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 0.7; }
+            51%, 100% { opacity: 0.2; }
+        }
+
+        /* 加载提示 */
+        #loadingScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+            color: #fff;
+            font-size: 24px;
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            #dialogueLayer {
+                padding: 20px 4% 30px;
+                min-height: 30%;
+            }
+
+            #speakerName {
+                font-size: 20px;
+                margin-bottom: 10px;
+            }
+
+            #dialogueText {
+                font-size: 18px;
+            }
+
+            #characterLayer {
+                height: 60%;
+                padding: 0 3%;
+            }
+        }
+
+        /* 全屏模式按钮 */
+        #fullscreenBtn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.5);
+            color: #fff;
+            border: 2px solid #fff;
+            padding: 10px 20px;
+            cursor: pointer;
+            font-size: 16px;
+            border-radius: 5px;
+            z-index: 1000;
+            transition: all 0.3s;
+        }
+
+        #fullscreenBtn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* 游戏控制按钮 */
+        #gameControls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 1000;
+            flex-wrap: wrap;
+        }
+
+        .control-btn {
+            background: rgba(0, 0, 0, 0.6);
+            color: #fff;
+            border: 2px solid rgba(255, 255, 255, 0.7);
+            padding: 8px 16px;
+            cursor: pointer;
+            font-size: 14px;
+            border-radius: 5px;
+            transition: all 0.3s;
+            backdrop-filter: blur(10px);
+        }
+
+        .control-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            border-color: #fff;
+            transform: translateY(-2px);
+        }
+
+        .control-btn:active {
+            transform: translateY(0);
+        }
+
+        .control-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .control-btn.active {
+            background: rgba(100, 150, 255, 0.8);
+            border-color: rgba(150, 200, 255, 1);
+        }
+
+        /* 跳过按钮特殊样式 */
+        #skipBtn {
+            background: rgba(255, 107, 107, 0.7);
+            border-color: rgba(255, 107, 107, 0.9);
+        }
+
+        #skipBtn:hover {
+            background: rgba(255, 107, 107, 0.9);
+            border-color: #ff6b6b;
+        }
+
+        /* 自动播放按钮样式 */
+        #autoPlayBtn {
+            background: rgba(76, 175, 80, 0.7);
+            border-color: rgba(76, 175, 80, 0.9);
+        }
+
+        #autoPlayBtn:hover {
+            background: rgba(76, 175, 80, 0.9);
+            border-color: #4CAF50;
+        }
+
+        #autoPlayBtn.active {
+            background: rgba(76, 175, 80, 0.9);
+            border-color: #4CAF50;
+            box-shadow: 0 0 10px rgba(76, 175, 80, 0.5);
+        }
+
+        /* 文本概述界面 */
+        #dialogueHistoryScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 23000;
+            padding: 40px;
+            overflow-y: auto;
+        }
+
+        #dialogueHistoryScreen.show {
+            display: flex;
+        }
+
+        #dialogueHistoryContent {
+            max-width: 1000px;
+            width: 90%;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        #dialogueHistoryContent h2 {
+            font-size: 32px;
+            margin-bottom: 30px;
+            color: #333;
+            text-align: center;
+            border-bottom: 3px solid #ff6b6b;
+            padding-bottom: 15px;
+        }
+
+        .dialogue-history-item {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: rgba(240, 240, 240, 0.5);
+            border-radius: 8px;
+            border-left: 4px solid #ff6b6b;
+        }
+
+        .dialogue-history-item .speaker {
+            font-weight: bold;
+            color: #ff6b6b;
+            font-size: 18px;
+            margin-bottom: 8px;
+        }
+
+        .dialogue-history-item .text {
+            color: #333;
+            font-size: 16px;
+            line-height: 1.6;
+        }
+
+        #dialogueHistoryCloseBtn {
+            margin-top: 30px;
+            padding: 12px 40px;
+            background: linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%);
+            color: #fff;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 18px;
+            font-weight: bold;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        #dialogueHistoryCloseBtn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        /* 居中提示系统 */
+        #messageOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 25000;
+            pointer-events: none;
+        }
+
+        #messageOverlay.show {
+            display: flex;
+        }
+
+        #messageBox {
+            background: rgba(0, 0, 0, 0.9);
+            color: #fff;
+            padding: 30px 50px;
+            border-radius: 15px;
+            font-size: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            animation: messageFadeIn 0.3s ease;
+            pointer-events: auto;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+
+        @keyframes messageFadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.9) translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        /* 确认对话框样式 */
+        #confirmOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 26000;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+        }
+
+        #confirmOverlay.show {
+            display: flex;
+        }
+
+        #confirmBox {
+            background: rgba(30, 30, 30, 0.95);
+            color: #fff;
+            padding: 40px 50px;
+            border-radius: 15px;
+            font-size: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+            animation: messageFadeIn 0.3s ease;
+            pointer-events: auto;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            max-width: 500px;
+            text-align: center;
+        }
+
+        #confirmMessage {
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+
+        #confirmButtons {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+        }
+
+        .confirm-btn {
+            padding: 12px 30px;
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.3s;
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            min-width: 100px;
+        }
+
+        .confirm-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            border-color: #fff;
+            transform: translateY(-2px);
+        }
+
+        .confirm-btn:active {
+            transform: translateY(0);
+        }
+
+        #confirmOkBtn {
+            background: rgba(150, 0, 0, 0.7);
+            border-color: rgba(255, 100, 100, 0.7);
+        }
+
+        #confirmOkBtn:hover {
+            background: rgba(200, 0, 0, 0.9);
+            border-color: rgba(255, 150, 150, 1);
+        }
+
+        #confirmCancelBtn {
+            background: rgba(50, 50, 50, 0.7);
+        }
+
+        #confirmCancelBtn:hover {
+            background: rgba(100, 100, 100, 0.9);
+        }
+
+        /* 快捷键说明界面 */
+        #shortcutsScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 22000;
+            padding: 40px;
+        }
+
+        #shortcutsScreen.show {
+            display: flex;
+        }
+
+        #shortcutsContent {
+            max-width: 700px;
+            width: 90%;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 40px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            color: #fff;
+        }
+
+        #shortcutsContent h2 {
+            font-size: 36px;
+            margin-bottom: 40px;
+            color: #ffd700;
+            text-align: center;
+        }
+
+        .shortcuts-list {
+            margin-bottom: 30px;
+        }
+
+        .shortcut-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            margin-bottom: 15px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: all 0.3s;
+        }
+
+        .shortcut-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(5px);
+        }
+
+        .shortcut-key {
+            font-size: 20px;
+            font-weight: bold;
+            color: #ffd700;
+            min-width: 150px;
+            text-align: left;
+        }
+
+        .shortcut-desc {
+            font-size: 18px;
+            color: #fff;
+            text-align: right;
+            flex: 1;
+        }
+
+        .settings-btn {
+            background: rgba(100, 150, 255, 0.7);
+            border: 2px solid rgba(150, 200, 255, 0.7);
+            color: #fff;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .settings-btn:hover {
+            background: rgba(150, 200, 255, 0.9);
+            border-color: rgba(200, 230, 255, 1);
+            transform: translateY(-2px);
+        }
+
+        .settings-btn:active {
+            transform: translateY(0);
+        }
+
+        /* 响应式设计 - 快捷键说明界面 */
+        @media (max-width: 768px) {
+            #shortcutsContent {
+                padding: 20px;
+            }
+
+            #shortcutsContent h2 {
+                font-size: 28px;
+                margin-bottom: 30px;
+            }
+
+            .shortcut-item {
+                flex-direction: column;
+                align-items: flex-start;
+                padding: 15px;
+            }
+
+            .shortcut-key {
+                margin-bottom: 10px;
+                min-width: auto;
+            }
+
+            .shortcut-desc {
+                text-align: left;
+                font-size: 16px;
+            }
+        }
+
+        /* 游戏开始界面 */
+        #startMenu {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #ff7e5f 0%, #feb47b 50%, #ff6b6b 100%);
+            background-size: 200% 200%;
+            animation: gradientShift 10s ease infinite;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20000;
+            opacity: 1;
+            transition: opacity 0.5s ease;
+            overflow: hidden;
+        }
+
+        @keyframes gradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        #startMenu::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: url('素材/正规旅游团/夕阳红大巴/夕阳红大巴.png') center/cover no-repeat;
+            opacity: 0.15;
+            z-index: 1;
+        }
+
+        #startMenu.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #startMenu h1 {
+            color: #fff;
+            font-size: 56px;
+            margin-bottom: 20px;
+            text-shadow: 4px 4px 8px rgba(0, 0, 0, 0.6), 0 0 20px rgba(255, 255, 255, 0.3);
+            letter-spacing: 8px;
+            font-weight: bold;
+            z-index: 2;
+            position: relative;
+        }
+
+        #startMenu .subtitle {
+            color: rgba(255, 255, 255, 0.95);
+            font-size: 24px;
+            margin-bottom: 80px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+            z-index: 2;
+            position: relative;
+            font-weight: 300;
+            letter-spacing: 2px;
+        }
+
+        /* 装饰元素 */
+        .start-menu-decoration {
+            position: absolute;
+            font-size: 80px;
+            opacity: 0.1;
+            color: #fff;
+            z-index: 1;
+            animation: float 6s ease-in-out infinite;
+        }
+
+        .decoration-1 {
+            top: 10%;
+            left: 10%;
+            animation-delay: 0s;
+        }
+
+        .decoration-2 {
+            top: 15%;
+            right: 15%;
+            animation-delay: 2s;
+        }
+
+        .decoration-3 {
+            bottom: 20%;
+            left: 15%;
+            animation-delay: 4s;
+        }
+
+        .decoration-4 {
+            bottom: 15%;
+            right: 10%;
+            animation-delay: 1s;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(-20px) rotate(5deg); }
+        }
+
+        .menu-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+            align-items: center;
+            position: relative;
+            z-index: 2;
+        }
+
+        .menu-btn {
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            border: 3px solid rgba(255, 255, 255, 0.8);
+            padding: 18px 60px;
+            font-size: 24px;
+            cursor: pointer;
+            border-radius: 50px;
+            min-width: 280px;
+            text-align: center;
+            transition: all 0.3s ease;
+            font-weight: bold;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4), inset 0 0 20px rgba(255, 255, 255, 0.1);
+            position: relative;
+            z-index: 2;
+        }
+
+        .menu-btn:hover {
+            background: rgba(255, 255, 255, 0.35);
+            border-color: #fff;
+            transform: translateY(-5px) scale(1.05);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.5), 0 0 30px rgba(255, 255, 255, 0.3);
+        }
+
+        .menu-btn:active {
+            transform: translateY(-2px) scale(1.02);
+        }
+
+        .menu-btn:active {
+            transform: translateY(0);
+        }
+
+        /* 游戏介绍界面 */
+        #introScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(255, 126, 95, 0.95) 0%, rgba(254, 180, 123, 0.95) 50%, rgba(255, 107, 107, 0.95) 100%);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 21000;
+            padding: 40px;
+            overflow-y: auto;
+        }
+
+        #introScreen.show {
+            display: flex;
+        }
+
+        #introContent {
+            max-width: 900px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 50px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            color: #333;
+            font-size: 20px;
+            line-height: 2;
+            text-align: left;
+        }
+
+        #introContent h2 {
+            font-size: 42px;
+            margin-bottom: 40px;
+            color: #ff6b6b;
+            text-align: center;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        #introContent p {
+            margin-bottom: 25px;
+            text-align: justify;
+            font-size: 18px;
+            color: #444;
+        }
+
+        #introContent p:first-of-type {
+            font-weight: bold;
+            font-size: 22px;
+            color: #ff6b6b;
+            text-align: center;
+        }
+
+        #introCloseBtn {
+            margin-top: 40px;
+            padding: 15px 50px;
+            background: linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%);
+            color: #fff;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 20px;
+            font-weight: bold;
+            transition: all 0.3s;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        #introCloseBtn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        /* 结局馆界面 */
+        #endingGallery {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 21000;
+            padding: 40px;
+            overflow-y: auto;
+        }
+
+        #endingGallery.show {
+            display: flex;
+        }
+
+        #endingContent {
+            max-width: 900px;
+            color: #fff;
+            text-align: center;
+        }
+
+        #endingContent h2 {
+            font-size: 36px;
+            margin-bottom: 30px;
+            color: #ffd700;
+        }
+
+        #endingList {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        @media (max-width: 768px) {
+            #endingList {
+                grid-template-columns: 1fr;
+                gap: 15px;
+            }
+        }
+
+        .ending-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            border-radius: 10px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s;
+            backdrop-filter: blur(10px);
+        }
+
+        .ending-item:hover:not(.locked) {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: rgba(255, 255, 255, 0.5);
+            transform: translateY(-5px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .ending-item.locked {
+            opacity: 0.5;
+            filter: grayscale(100%);
+        }
+
+        /* 成就徽章样式 */
+        .achievement-badge {
+            background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+            border: 3px solid #fff;
+            border-radius: 20px;
+            padding: 20px 40px;
+            margin: 20px auto 30px;
+            max-width: 400px;
+            box-shadow: 0 8px 20px rgba(255, 215, 0, 0.5);
+            animation: achievementPulse 2s ease-in-out infinite;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            opacity: 1;
+            transform: scale(1);
+            transition: all 0.3s ease;
+        }
+
+        .achievement-badge.hidden {
+            display: none;
+        }
+
+        .achievement-badge.show {
+            display: flex;
+            animation: achievementAppear 0.5s ease-out, achievementPulse 2s ease-in-out infinite 0.5s;
+        }
+
+        @keyframes achievementAppear {
+            from {
+                opacity: 0;
+                transform: scale(0.8) translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        @keyframes achievementPulse {
+            0%, 100% {
+                box-shadow: 0 8px 20px rgba(255, 215, 0, 0.5);
+                transform: scale(1);
+            }
+            50% {
+                box-shadow: 0 8px 30px rgba(255, 215, 0, 0.8);
+                transform: scale(1.02);
+            }
+        }
+
+        .achievement-icon {
+            font-size: 48px;
+            animation: achievementRotate 3s linear infinite;
+        }
+
+        @keyframes achievementRotate {
+            0%, 100% {
+                transform: rotate(0deg);
+            }
+            25% {
+                transform: rotate(-5deg);
+            }
+            75% {
+                transform: rotate(5deg);
+            }
+        }
+
+        .achievement-text {
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.2);
+        }
+
+        .ending-item h3 {
+            font-size: 18px;
+            margin: 0 0 10px 0;
+            color: #ffd700;
+        }
+
+        .ending-item p {
+            margin: 5px 0;
+            line-height: 1.5;
+        }
+
+        #endingCloseBtn {
+            margin-top: 20px;
+            padding: 12px 40px;
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            border: 2px solid #fff;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.3s;
+        }
+
+        #endingCloseBtn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        /* 剧情树界面 */
+        #storyTree {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 21000;
+            padding: 40px;
+            overflow-y: auto;
+        }
+
+        #storyTree.show {
+            display: flex;
+        }
+
+        #storyTreeContent {
+            max-width: 1000px;
+            width: 90%;
+            color: #fff;
+            text-align: center;
+        }
+
+        #storyTreeContent h2 {
+            font-size: 36px;
+            margin-bottom: 30px;
+            color: #ffd700;
+        }
+
+        #storyTreeList {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-bottom: 30px;
+            max-height: 70vh;
+            overflow-y: auto;
+            padding-right: 10px;
+        }
+
+        #storyTreeList::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        #storyTreeList::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+
+        #storyTreeList::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+        }
+
+        #storyTreeList::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.5);
+        }
+
+        .story-branch {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            border-radius: 10px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s;
+            backdrop-filter: blur(10px);
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .story-branch:hover {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: rgba(255, 255, 255, 0.5);
+            transform: translateX(5px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .story-branch h3 {
+            font-size: 20px;
+            margin: 0 0 10px 0;
+            color: #ffd700;
+        }
+
+        .story-branch p {
+            margin: 5px 0;
+            line-height: 1.6;
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        .story-branch .branch-path {
+            font-size: 12px;
+            opacity: 0.7;
+            margin-top: 8px;
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        #storyTreeCloseBtn {
+            margin-top: 20px;
+            padding: 12px 40px;
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            border: 2px solid #fff;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.3s;
+        }
+
+        #storyTreeCloseBtn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        @media (max-width: 768px) {
+            #storyTreeList {
+                gap: 10px;
+            }
+            
+            .story-branch {
+                padding: 15px;
+            }
+            
+            .story-branch h3 {
+                font-size: 18px;
+            }
+        }
+
+        /* 设置界面 */
+        #settingsScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 21000;
+            padding: 40px;
+        }
+
+        #settingsScreen.show {
+            display: flex;
+        }
+
+        #settingsContent {
+            max-width: 600px;
+            width: 90%;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 40px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            color: #fff;
+        }
+
+        #settingsContent h2 {
+            font-size: 36px;
+            margin-bottom: 40px;
+            color: #ffd700;
+            text-align: center;
+        }
+
+        .settings-section {
+            margin-bottom: 30px;
+        }
+
+        .setting-item {
+            margin-bottom: 30px;
+        }
+
+        .setting-item label {
+            display: block;
+            font-size: 20px;
+            margin-bottom: 15px;
+            color: #fff;
+            font-weight: bold;
+        }
+
+        .volume-control {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .volume-slider {
+            flex: 1;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 5px;
+            outline: none;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+
+        .volume-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #ffd700;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .volume-slider::-webkit-slider-thumb:hover {
+            background: #fff;
+            transform: scale(1.2);
+        }
+
+        .volume-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: #ffd700;
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+            transition: all 0.3s;
+        }
+
+        .volume-slider::-moz-range-thumb:hover {
+            background: #fff;
+            transform: scale(1.2);
+        }
+
+        #musicVolumeValue,
+        #soundVolumeValue {
+            min-width: 45px;
+            text-align: right;
+            font-size: 18px;
+            font-weight: bold;
+            color: #ffd700;
+        }
+
+        #settingsCloseBtn {
+            margin-top: 30px;
+            padding: 12px 40px;
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            border: 2px solid #fff;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.3s;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        #settingsCloseBtn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        @media (max-width: 768px) {
+            #settingsContent {
+                padding: 25px;
+            }
+
+            #settingsContent h2 {
+                font-size: 28px;
+            }
+
+            .setting-item label {
+                font-size: 18px;
+            }
+        }
+
+        /* 前情提要界面 */
+        #prologueScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(30, 30, 50, 0.98) 0%, rgba(50, 50, 70, 0.98) 100%);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 22000;
+            padding: 60px;
+            overflow-y: auto;
+        }
+
+        #prologueScreen.show {
+            display: flex;
+        }
+
+        #prologueContent {
+            max-width: 1000px;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            padding: 60px;
+            border-radius: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            color: #fff;
+            text-align: left;
+            animation: fadeInUp 1s ease;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* 结局界面 */
+        #endingScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(20, 20, 40, 0.98) 0%, rgba(40, 40, 60, 0.98) 100%);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 25000;
+            padding: 60px;
+            overflow-y: auto;
+        }
+
+        #endingScreen.show {
+            display: flex;
+        }
+
+        #endingContent {
+            max-width: 900px;
+            width: 90%;
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            padding: 60px;
+            border-radius: 25px;
+            border: 3px solid rgba(255, 215, 0, 0.3);
+            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.7);
+            color: #fff;
+            text-align: center;
+            animation: endingFadeIn 1.2s ease;
+        }
+
+        @keyframes endingFadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.9) translateY(50px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        #endingTitle {
+            font-size: 56px;
+            margin-bottom: 40px;
+            color: #ffd700;
+            font-weight: bold;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+            line-height: 1.3;
+        }
+
+        #endingText {
+            font-size: 24px;
+            line-height: 2;
+            color: #e8e8e8;
+            margin-bottom: 50px;
+            text-align: left;
+            padding: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            border-left: 5px solid #ffd700;
+        }
+
+        #endingReturnMenuBtn {
+            padding: 18px 60px;
+            background: linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%);
+            color: #fff;
+            border: none;
+            border-radius: 30px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 6px 25px rgba(255, 126, 95, 0.4);
+        }
+
+        #endingReturnMenuBtn:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 8px 35px rgba(255, 126, 95, 0.6);
+        }
+
+        #endingReturnMenuBtn:active {
+            transform: translateY(-1px) scale(1.02);
+        }
+
+        #prologueContent h2 {
+            font-size: 48px;
+            margin-bottom: 40px;
+            color: #ffd700;
+            text-align: center;
+            font-weight: bold;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+            border-bottom: 3px solid rgba(255, 215, 0, 0.3);
+            padding-bottom: 20px;
+        }
+
+        #prologueContent .prologue-text {
+            font-size: 24px;
+            line-height: 2.2;
+            color: rgba(255, 255, 255, 0.95);
+            margin-bottom: 30px;
+            text-align: justify;
+            text-indent: 2em;
+            letter-spacing: 1px;
+        }
+
+        #prologueContent .prologue-text p {
+            margin-bottom: 20px;
+        }
+
+        #prologueContinueBtn {
+            margin-top: 50px;
+            padding: 18px 60px;
+            background: linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%);
+            color: #fff;
+            border: none;
+            border-radius: 35px;
+            cursor: pointer;
+            font-size: 22px;
+            font-weight: bold;
+            transition: all 0.3s;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+            box-shadow: 0 6px 20px rgba(255, 126, 95, 0.4);
+        }
+
+        #prologueContinueBtn:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 8px 30px rgba(255, 126, 95, 0.6);
+        }
+
+        #prologueContinueBtn:active {
+            transform: translateY(-1px) scale(1.02);
+        }
+
+        /* 选择系统 */
+        #choiceOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 15000;
+            backdrop-filter: blur(5px);
+        }
+
+        #choiceOverlay.show {
+            display: flex;
+        }
+
+        #choiceContainer {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 248, 240, 0.95) 100%);
+            padding: 50px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            max-width: 700px;
+            width: 90%;
+            animation: choiceFadeIn 0.5s ease;
+        }
+
+        @keyframes choiceFadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.9) translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        #choiceContainer h3 {
+            font-size: 32px;
+            color: #333;
+            margin-bottom: 30px;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .choice-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .choice-btn {
+            background: linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%);
+            color: #fff;
+            border: none;
+            padding: 20px 30px;
+            font-size: 22px;
+            cursor: pointer;
+            border-radius: 15px;
+            text-align: left;
+            transition: all 0.3s ease;
+            font-weight: 500;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .choice-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.5s;
+        }
+
+        .choice-btn:hover::before {
+            left: 100%;
+        }
+
+        .choice-btn:hover {
+            transform: translateX(10px) scale(1.02);
+            box-shadow: 0 6px 25px rgba(0, 0, 0, 0.3);
+        }
+
+        .choice-btn:active {
+            transform: translateX(5px) scale(0.98);
+        }
+
+        .choice-btn .choice-number {
+            display: inline-block;
+            width: 35px;
+            height: 35px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            text-align: center;
+            line-height: 35px;
+            margin-right: 15px;
+            font-weight: bold;
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+    <div id="loadingScreen">加载中...</div>
+    
+    <!-- 游戏开始界面 -->
+    <div id="startMenu">
+        <div class="start-menu-decoration decoration-1">🌅</div>
+        <div class="start-menu-decoration decoration-2">🚌</div>
+        <div class="start-menu-decoration decoration-3">🎒</div>
+        <div class="start-menu-decoration decoration-4">🗺️</div>
+        <h1>夕阳红旅游风险模拟</h1>
+        <div class="subtitle">SENIOR TOURISM RISK SIMULATION</div>
+        <div class="menu-buttons">
+            <button class="menu-btn" onclick="startGame()">开始游戏</button>
+            <button class="menu-btn" onclick="showEndingGallery()">结局馆</button>
+            <button class="menu-btn" onclick="showStoryTree()">剧情树</button>
+            <button class="menu-btn" onclick="showSettings()">设置</button>
+            <button class="menu-btn" onclick="showIntro()">游戏介绍</button>
+        </div>
+    </div>
+
+    <!-- 前情提要界面 -->
+    <div id="prologueScreen" onclick="closePrologue()">
+        <div id="prologueContent" onclick="event.stopPropagation()">
+            <h2>前情提要</h2>
+            <div class="prologue-text">
+                <p>你叫张建国，今年65岁，是一名退休老师。你有一个有出息的孙女，名叫张小丽，她是你的骄傲。然而，自从老伴去世后，你的生活变得空虚而孤独，总是一个人待在家里，找不到生活的乐趣。</p>
+                <p>这一天，你像往常一样下楼取报纸。在信箱旁边，一张色彩鲜艳的宣传海报吸引了你的注意。海报上赫然写着几个大字：<strong style="color: #ffd700; font-size: 28px;">"桂林 5 日游仅 999 元"</strong></p>
+                <p>这个价格听起来确实很诱人。你停下脚步，仔细端详着这张海报，心里开始盘算着...</p>
+            </div>
+            <button id="prologueContinueBtn" onclick="closePrologue()">开始游戏</button>
+            <p style="text-align: center; margin-top: 20px; font-size: 16px; opacity: 0.7; color: rgba(255, 255, 255, 0.6);">点击任意处或按空格键继续...</p>
+        </div>
+    </div>
+
+    <!-- 游戏介绍界面 -->
+    <div id="introScreen">
+        <div id="introContent">
+            <h2>游戏介绍</h2>
+            <p>欢迎来到夕阳红旅游风险模拟游戏！</p>
+            <p>在这个模拟游戏里，你将扮演一位退休老人，面对乍看诱人、实则暗藏风险的低价旅游广告。</p>
+            <p>你需要做出明智的选择，识别潜在的风险，保护自己的权益。通过你的选择，将决定故事的走向和最终的结局。</p>
+            <p style="margin-top: 30px; font-size: 16px; opacity: 0.8;">💡 提示：点击屏幕或按空格键来继续对话</p>
+            <button id="introCloseBtn" onclick="closeIntro()">返回</button>
+        </div>
+    </div>
+
+    <!-- 结局馆界面 -->
+    <div id="endingGallery">
+        <div id="endingContent">
+            <h2>结局馆</h2>
+            <p style="color: rgba(255, 255, 255, 0.8); margin-bottom: 10px; font-size: 16px;">
+                探索不同的选择，解锁所有结局
+            </p>
+            <p class="ending-count" style="color: rgba(255, 215, 0, 0.9); margin-bottom: 30px; font-size: 18px; font-weight: bold;">
+                已解锁：0 / 8
+            </p>
+            <!-- 成就显示区域 -->
+            <div id="achievementBadge" class="achievement-badge hidden">
+                <div class="achievement-icon">🏆</div>
+                <div class="achievement-text">完成所有结局</div>
+            </div>
+            <div id="endingList">
+                <!-- 结局列表将通过JavaScript动态生成 -->
+            </div>
+            <button id="endingCloseBtn" onclick="closeEndingGallery()">返回</button>
+        </div>
+    </div>
+    
+    <!-- 剧情树界面 -->
+    <div id="storyTree">
+        <div id="storyTreeContent">
+            <h2>剧情树</h2>
+            <p style="color: rgba(255, 255, 255, 0.8); margin-bottom: 30px; font-size: 16px;">
+                选择想要跳转的剧情分支开始游戏
+            </p>
+            <div id="storyTreeList">
+                <!-- 剧情分支列表将通过JavaScript动态生成 -->
+            </div>
+            <button id="storyTreeCloseBtn" onclick="closeStoryTree()">返回</button>
+        </div>
+    </div>
+    
+    <!-- 设置界面 -->
+    <div id="settingsScreen">
+        <div id="settingsContent">
+            <h2>设置</h2>
+            <div class="settings-section">
+                <div class="setting-item">
+                    <label for="musicVolume">音乐音量</label>
+                    <div class="volume-control">
+                        <input type="range" id="musicVolume" min="0" max="100" value="70" class="volume-slider">
+                        <span id="musicVolumeValue">70</span>%
+                    </div>
+                </div>
+                <div class="setting-item">
+                    <label for="soundVolume">音效音量</label>
+                    <div class="volume-control">
+                        <input type="range" id="soundVolume" min="0" max="100" value="70" class="volume-slider">
+                        <span id="soundVolumeValue">70</span>%
+                    </div>
+                </div>
+                <div class="setting-item">
+                    <label for="fastForwardSpeed">快进倍速</label>
+                    <div class="volume-control">
+                        <input type="range" id="fastForwardSpeed" min="2" max="4" value="2" step="0.5" class="volume-slider">
+                        <span id="fastForwardSpeedValue">2.0</span>倍速
+                    </div>
+                </div>
+            </div>
+            <div class="settings-section">
+                <button class="settings-btn" onclick="showShortcuts()" style="width: 100%; padding: 15px; font-size: 18px; margin-top: 20px;">查看快捷键</button>
+            </div>
+            <button id="settingsCloseBtn" onclick="closeSettings()">返回</button>
+        </div>
+    </div>
+    
+    <!-- 快捷键说明界面 -->
+    <div id="shortcutsScreen">
+        <div id="shortcutsContent">
+            <h2>快捷键说明</h2>
+            <div class="shortcuts-list">
+                <div class="shortcut-item">
+                    <span class="shortcut-key">空格 / Enter</span>
+                    <span class="shortcut-desc">继续对话 / 关闭前情提要 / 关闭结局界面</span>
+                </div>
+                <div class="shortcut-item">
+                    <span class="shortcut-key">Shift</span>
+                    <span class="shortcut-desc">切换自动播放</span>
+                </div>
+                <div class="shortcut-item">
+                    <span class="shortcut-key">Ctrl</span>
+                    <span class="shortcut-desc">快进（按住不放，松开停止）</span>
+                </div>
+                <div class="shortcut-item">
+                    <span class="shortcut-key">1 / 2</span>
+                    <span class="shortcut-desc">选择选项（当选项显示时）</span>
+                </div>
+                <div class="shortcut-item">
+                    <span class="shortcut-key">ESC</span>
+                    <span class="shortcut-desc">关闭游戏介绍 / 结局馆 / 剧情树 / 设置界面</span>
+                </div>
+            </div>
+            <button id="shortcutsCloseBtn" onclick="closeShortcuts()">返回</button>
+        </div>
+    </div>
+    
+    <!-- 选择系统界面 -->
+    <div id="choiceOverlay">
+        <div id="choiceContainer">
+            <h3>请做出你的选择</h3>
+            <div class="choice-buttons" id="choiceButtons"></div>
+        </div>
+    </div>
+
+    <!-- 文本概述界面 -->
+    <div id="dialogueHistoryScreen">
+        <div id="dialogueHistoryContent">
+            <h2>对话记录</h2>
+            <div id="dialogueHistoryList"></div>
+            <button id="dialogueHistoryCloseBtn" onclick="closeDialogueHistory()">关闭</button>
+        </div>
+    </div>
+
+    <!-- 居中提示系统 -->
+    <div id="messageOverlay">
+        <div id="messageBox"></div>
+    </div>
+
+    <!-- 确认对话框 -->
+    <div id="confirmOverlay">
+        <div id="confirmBox">
+            <div id="confirmMessage"></div>
+            <div id="confirmButtons">
+                <button class="confirm-btn" id="confirmOkBtn">确定</button>
+                <button class="confirm-btn" id="confirmCancelBtn">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 结局界面 -->
+    <div id="endingScreen" class="hidden">
+        <div id="endingContent">
+            <div id="endingTitle"></div>
+            <div id="endingText"></div>
+            <button id="endingReturnMenuBtn" onclick="returnToMenuFromEnding()">返回主菜单</button>
+        </div>
+    </div>
+
+    <div id="gameContainer">
+        <button id="fullscreenBtn">全屏</button>
+        <div id="gameControls">
+            <button class="control-btn" onclick="saveGame()">保存</button>
+            <button class="control-btn" onclick="loadGame()">读取</button>
+            <button class="control-btn" onclick="previousDialogue()" id="prevBtn">返回前一句</button>
+            <button class="control-btn" onclick="showDialogueHistory()">文本概述</button>
+            <button class="control-btn" id="skipBtn" onclick="skipToChoice()">跳过</button>
+            <button class="control-btn" id="autoPlayBtn" onclick="toggleAutoPlay()">自动播放</button>
+            <button class="control-btn" id="fastForwardBtn" onmousedown="startFastForward()" onmouseup="stopFastForward()" onmouseleave="stopFastForward()">快进 [Ctrl]</button>
+            <button class="control-btn" onclick="showSettings()">设置</button>
+            <button class="control-btn" id="returnMenuBtn" onclick="returnToMainMenu()" style="background: rgba(150, 0, 0, 0.7);">返回主菜单</button>
+        </div>
+        <div id="backgroundLayer"></div>
+        
+        <div id="characterLayer">
+            <div class="character left" id="leftCharacter"></div>
+            <div class="character right" id="rightCharacter"></div>
+        </div>
+        
+        <div id="dialogueLayer" onclick="nextDialogue()">
+            <div id="speakerName"></div>
+            <div id="dialogueText"></div>
+            <div id="continueHint">点击继续...</div>
+        </div>
+    </div>
+
+    <script>
+        // 游戏选择记录
+        let playerChoices = {};
+
+        // 音频播放管理
+        let currentAudio = null;
+        let currentMusic = null; // 当前播放的音乐
+        let currentMusicPath = null; // 当前播放的音乐路径
+        
+        // 音量设置（0-100）
+        let musicVolume = 70; // 音乐音量，默认70%
+        let soundVolume = 70; // 音效音量，默认70%
+        
+        // 从localStorage加载音量设置
+        function loadVolumeSettings() {
+            try {
+                const savedMusicVolume = localStorage.getItem('musicVolume');
+                const savedSoundVolume = localStorage.getItem('soundVolume');
+                if (savedMusicVolume !== null) {
+                    musicVolume = parseInt(savedMusicVolume);
+                }
+                if (savedSoundVolume !== null) {
+                    soundVolume = parseInt(savedSoundVolume);
+                }
+            } catch (e) {
+                console.error('加载音量设置失败:', e);
+            }
+        }
+        
+        // 保存音量设置到localStorage
+        function saveVolumeSettings() {
+            try {
+                localStorage.setItem('musicVolume', musicVolume.toString());
+                localStorage.setItem('soundVolume', soundVolume.toString());
+            } catch (e) {
+                console.error('保存音量设置失败:', e);
+            }
+        }
+        
+        // 初始化音量设置
+        loadVolumeSettings();
+        
+        // 加载快进倍速设置
+        function loadFastForwardSettings() {
+            try {
+                const savedSpeed = localStorage.getItem('fastForwardSpeed');
+                if (savedSpeed) {
+                    fastForwardSpeed = parseFloat(savedSpeed);
+                }
+            } catch (e) {
+                console.error('加载快进倍速设置失败:', e);
+            }
+        }
+        
+        // 保存快进倍速设置到localStorage
+        function saveFastForwardSettings() {
+            try {
+                localStorage.setItem('fastForwardSpeed', fastForwardSpeed.toString());
+            } catch (e) {
+                console.error('保存快进倍速设置失败:', e);
+            }
+        }
+        
+        // 加载所有设置
+        loadFastForwardSettings();
+
+        // 对话历史记录
+        let dialogueHistory = [];
+
+        // 对话历史栈（用于上一句功能）
+        let dialogueStack = [];
+
+        // 播放音效或音乐
+        function playSound(soundPath, callback) {
+            // 判断是音乐还是音效
+            const isMusic = soundPath.includes('音乐包');
+            const isSound = soundPath.includes('声音包');
+            
+            // 注意：如果是背景音乐，不应该在这里停止，应该使用playMusic函数
+            // 这里只处理临时音乐效果（如电话铃声等音效性质的声音）
+            // 背景音乐（bgm_main.mp3 或 背景音乐.mp3）不会通过这里播放
+            
+            // 如果是音效，停止之前的音效
+            if (isSound && currentAudio) {
+                currentAudio.pause();
+                currentAudio = null;
+            }
+
+            // 创建新的音频对象
+            const audio = new Audio(soundPath);
+            
+            // 根据类型设置音量（0-1范围）
+            // 注意：playSound中的"音乐包"文件（如电话铃声）是临时音效，不应影响背景音乐
+            if (isMusic) {
+                // 临时音效使用音效音量，且不影响背景音乐的播放
+                audio.volume = soundVolume / 100;
+                // 不设置为currentMusic，避免干扰背景音乐
+            } else {
+                // 默认是音效
+                audio.volume = soundVolume / 100;
+                currentAudio = audio;
+            }
+
+            // 播放完成后的回调
+            if (callback) {
+                audio.addEventListener('ended', callback, { once: true });
+                audio.addEventListener('error', () => {
+                    console.error('音频加载失败:', soundPath);
+                    if (callback) callback();
+                }, { once: true });
+            }
+
+            // 播放音频
+            audio.play().catch(error => {
+                console.error('音频播放失败:', error);
+                if (callback) callback();
+            });
+        }
+        
+        // 播放音乐（循环播放）
+        function playMusic(musicPath, loop = true) {
+            // 如果当前正在播放相同的音乐，不重新播放
+            if (currentMusic && currentMusicPath === musicPath && !currentMusic.paused) {
+                return; // 已在播放相同音乐，不重新播放
+            }
+            
+            // 停止之前的音乐
+            if (currentMusic) {
+                currentMusic.pause();
+                currentMusic = null;
+            }
+            
+            const music = new Audio(musicPath);
+            music.volume = musicVolume / 100;
+            music.loop = loop;
+            currentMusic = music;
+            currentMusicPath = musicPath;
+            
+            music.addEventListener('error', () => {
+                console.error('音乐加载失败:', musicPath);
+            });
+            
+            // 处理音乐播放结束事件，确保循环播放
+            music.addEventListener('ended', () => {
+                if (loop && currentMusic === music) {
+                    // 如果设置了循环且音乐仍在当前播放列表中，重新播放
+                    music.currentTime = 0;
+                    music.play().catch(error => {
+                        console.log('音乐循环播放失败:', musicPath);
+                    });
+                }
+            });
+            
+            // 尝试播放音乐
+            const playPromise = music.play();
+            if (playPromise !== undefined) {
+                playPromise.catch(error => {
+                    // 如果是自动播放被阻止，记录但不显示错误（需要用户交互后才能播放）
+                    if (error.name === 'NotAllowedError') {
+                        console.log('BGM需要用户交互后才能播放，将在用户点击后自动开始');
+                        // 添加一个全局点击监听器，在用户第一次交互时播放BGM
+                        if (!window.bgmAutoPlayListener) {
+                            window.bgmAutoPlayListener = function() {
+                                if (currentMusic && currentMusic.paused) {
+                                    currentMusic.play().catch(() => {});
+                                    // 移除监听器（只需触发一次）
+                                    document.removeEventListener('click', window.bgmAutoPlayListener);
+                                    document.removeEventListener('keydown', window.bgmAutoPlayListener);
+                                    window.bgmAutoPlayListener = null;
+                                }
+                            };
+                            document.addEventListener('click', window.bgmAutoPlayListener, { once: true });
+                            document.addEventListener('keydown', window.bgmAutoPlayListener, { once: true });
+                        }
+                    } else {
+                        console.log('音乐播放失败（可能文件不存在）:', musicPath, error);
+                    }
+                });
+            }
+        }
+        
+        // 停止音乐
+        function stopMusic() {
+            if (currentMusic) {
+                currentMusic.pause();
+                currentMusic = null;
+                currentMusicPath = null;
+            }
+        }
+        
+        // 更新音乐音量
+        function updateMusicVolume(volume) {
+            musicVolume = volume;
+            if (currentMusic) {
+                currentMusic.volume = musicVolume / 100;
+            }
+            saveVolumeSettings();
+        }
+        
+        // 更新音效音量
+        function updateSoundVolume(volume) {
+            soundVolume = volume;
+            if (currentAudio) {
+                currentAudio.volume = soundVolume / 100;
+            }
+            saveVolumeSettings();
+        }
+
+        // 停止音效
+        function stopSound() {
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio = null;
+            }
+        }
+
+        // 剧情数据（直接嵌入，避免CORS问题）
+        const gameData = {
+            "scenes": [
+                // Scene 0: 开场 - 张大爷在小区楼下取报纸，看到宣传单
+                {
+                    "background": "素材/小区内/楼下/小区楼下.png",
+                    "dialogues": [
+                        {
+                            "character": "张建国",
+                            "position": "left",
+                            "text": "桂林山水甲天下啊…… 以前和老伴就想去，现在正好有空。999 块，真划算！",
+                            "hasChoice": true,
+                            "choices": [
+                                {
+                                    "text": "立刻拨通宣传单上的电话咨询",
+                                    "choiceId": "call_direct"
+                                },
+                                {
+                                    "text": "先打电话问问孙女小丽的意见",
+                                    "choiceId": "call_xiaoli"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                // Scene 1: 分支1 - 直接打电话（第一章：低价团的"诱惑"）
+                {
+                    "background": "素材/小区内/家中/客厅.png",
+                    "dialogues": [
+                        {
+                            "character": "小李",
+                            "position": "right",
+                            "text": "张大爷您好！我们这是'夕阳红专属桂林游'，全程四星酒店、无自费、景点全含，999 元绝对物超所值！现在报名还送鸡蛋礼盒哦！"
+                        },
+                        {
+                            "character": "张建国",
+                            "position": "left",
+                            "text": "这么便宜？不会有隐藏条款吧？"
+                        },
+                        {
+                            "character": "小李",
+                            "position": "right",
+                            "text": "大爷放心！我们是正规旅行社，签合同的！您要是今天报名，还能给您留最后一个优惠名额！",
+                            "hasChoice": true,
+                            "choices": [
+                                {
+                                    "text": "当场报名，约定明天去旅行社签合同",
+                                    "choiceId": "sign_contract"
+                                },
+                                {
+                                    "text": "犹豫一下，说 '我再想想'，挂电话后自己查旅行社资质",
+                                    "choiceId": "hesitate_check"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                // Scene 2: 分支1A - 旁白：一周后到达酒店（已合并到Scene 3）
+                // Scene 3: 分支1A - 第二章：出发后的"猫腻"
+                {
+                    "background": "素材/虚假旅游团/酒店/酒店.png",
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "一周后，晚上到达酒店。张大爷跟着旅游团到了桂林，入住的酒店却在郊区，房间潮湿还有异味",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "导游小王",
+                            "position": "right",
+                            "text": "大爷，四星酒店满房了，这是我们合作的备用酒店，条件差不多的！明天早上 5 点就得出发，去景点要赶早！"
+                        },
+                        {
+                            "character": "张大爷悲伤",
+                            "position": "left",
+                            "text": "合同上写的是市区四星啊……"
+                        },
+                        {
+                            "character": "李大妈",
+                            "position": "right",
+                            "text": "老张，别较真了，出来玩图个开心，折腾起来麻烦！",
+                            "hasChoice": true,
+                            "choices": [
+                                {
+                                    "text": "忍了，跟着导游走",
+                                    "choiceId": "tolerate"
+                                },
+                                {
+                                    "text": "拿出合同和导游理论，要求按合同来",
+                                    "choiceId": "argue"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                // Scene 4: 分支1A1 - 第三章：购物陷阱的"连环套"
+                {
+                    "background": "素材/虚假旅游团/玉石养生体验馆/玉石养生体验馆.png",
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "第二天行程里，导游把大巴开到了'玉石养生体验馆'，关门不让走",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "黑心导游",
+                            "position": "right",
+                            "text": "叔叔阿姨们，这玉镯能活血养生，给老伴、孙子带都合适！今天厂家直供，原价 8800，现在只要 1999！"
+                        },
+                        {
+                            "character": "导游小王",
+                            "position": "right",
+                            "text": "大爷大妈支持下我的业绩呗，买了的阿姨待会儿我带你们去看免费表演！",
+                            "hasChoice": true,
+                            "choices": [
+                                {
+                                    "text": "架不住劝说，买了一个玉镯",
+                                    "choiceId": "buy_jade"
+                                },
+                                {
+                                    "text": "坚决不买，坐在角落玩手机",
+                                    "choiceId": "refuse_buy"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                // Scene 5: 分支1A1a - 第四章：返程前的"暴击" → 结局1
+                {
+                    "background": "素材/小区内/家中/客厅.png",
+                    "isEndingScene": true,
+                    "endingId": 1,
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "旅游结束回家，张大爷把玉镯给小丽看，小丽拿去鉴定，发现是玻璃仿制品",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "小丽",
+                            "position": "right",
+                            "text": "爷爷！这镯子才值几十块！他们骗您呢！"
+                        },
+                        {
+                            "character": "张大爷悲伤",
+                            "position": "left",
+                            "text": "我就说不对劲…… 那 999 的团费，原来是这么赚回去的！"
+                        }
+                    ]
+                },
+                // Scene 6: 分支1A1b - 第四章：导游的"脸色" → 结局2
+                {
+                    "background": "素材/虚假旅游团/漓江江边/漓江江边.png",
+                    "isEndingScene": true,
+                    "endingId": 2,
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "导游小王见张大爷不买，全程甩脸子，最后一天的漓江游船票也'忘了订'，让张大爷在码头干等",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "张大爷悲伤",
+                            "position": "left",
+                            "text": "小王！你怎么能这样？"
+                        },
+                        {
+                            "character": "导游小王",
+                            "position": "right",
+                            "text": "谁让你不配合？爱等不等！"
+                        },
+                        {
+                            "character": "李大妈",
+                            "position": "right",
+                            "text": "老张，认栽吧，我们之前也有人闹，最后还是自己花钱补票的。"
+                        }
+                    ]
+                },
+                // Scene 7: 分支1A1（概率事件） - 第四章：生命的代价 → 结局8
+                {
+                    "background": "素材/虚假旅游团/玉石养生体验馆/玉石养生体验馆.png",
+                    "isEndingScene": true,
+                    "endingId": 8,
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "张大爷因购物店闷热拥挤、情绪紧张，突发心脏病，而旅行社未配备任何急救设备或医护人员，导游甚至以为是'装病'，最终延误救治……",
+                            "isNarrator": true
+                        }
+                    ]
+                },
+                // Scene 8: 分支1A2 - 第三章：旅行社的"敷衍"
+                {
+                    "background": "素材/虚假旅游团/酒店/酒店.png",
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "张大爷找导游理论，导游拨通旅行社电话，小李在那头说",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "小李",
+                            "position": "right",
+                            "text": "大爷，特殊情况嘛！您要是不满意，下次给您免费升级线路，这次先将就下？"
+                        },
+                        {
+                            "character": "张大爷悲伤",
+                            "position": "left",
+                            "text": "我要的是按合同来，不是下次！",
+                            "hasChoice": true,
+                            "choices": [
+                                {
+                                    "text": "打电话给 12301 旅游投诉热线",
+                                    "choiceId": "complain_12301"
+                                },
+                                {
+                                    "text": "听小李的'下次补偿'，放弃追究",
+                                    "choiceId": "give_up"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                // Scene 9: 分支1A2a - 第四章：维权的"曙光" → 结局3
+                {
+                    "background": "素材/小区内/家中/客厅.png",
+                    "isEndingScene": true,
+                    "endingId": 3,
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "12301 介入调查，旅行社因虚假宣传被处罚，不仅给张大爷换了市区四星酒店，还赔偿了双倍团费",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "小丽",
+                            "position": "right",
+                            "text": "爷爷！您太厉害了！维权成功啦！"
+                        }
+                    ]
+                },
+                // Scene 10: 分支1A2b - 第四章：憋屈的旅程 → 结局4
+                {
+                    "background": "素材/虚假旅游团/漓江江边/漓江江边.png",
+                    "isEndingScene": true,
+                    "endingId": 4,
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "张大爷妥协后，导游依旧我行我素，后续行程里自费项目层出不穷，张大爷前后花了 3000 多，比正规团还贵",
+                            "isNarrator": true
+                        }
+                    ]
+                },
+                // Scene 11: 分支1B - 第二章：识破"黑旅行社"
+                {
+                    "background": "素材/小区内/家中/客厅.png",
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "张大爷在文旅部官网查，发现这家旅行社没有出境游资质，且多次被投诉",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "张建国",
+                            "position": "left",
+                            "text": "差点上当！",
+                            "hasChoice": true,
+                            "choices": [
+                                {
+                                    "text": "打电话给小丽，让她帮忙找正规旅行社",
+                                    "choiceId": "ask_xiaoli_for_help"
+                                },
+                                {
+                                    "text": "自己去小区附近的连锁旅行社门店咨询",
+                                    "choiceId": "go_to_shop"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                // Scene 12: 分支1B1 - 第三章：正规团的"安心之旅" → 结局5（小丽帮报的）
+                {
+                    "background": "素材/虚假旅游团/漓江江边/漓江江边.png",
+                    "isEndingScene": true,
+                    "endingId": 5,
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "小丽帮张大爷报了正规旅行社的桂林 5 日游，团费 2999 元，全程透明无购物，且配备随团医护人员",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "导游",
+                            "position": "right",
+                            "text": "张大爷，您要是累了，咱们的大巴上有轮椅，随时说！车上还备了急救箱，您放心！"
+                        }
+                    ]
+                },
+                // Scene 13: 分支1B2 - 第三章：正规团的"安心之旅" → 结局5（自己定的）
+                {
+                    "background": "素材/虚假旅游团/漓江江边/漓江江边.png",
+                    "isEndingScene": true,
+                    "endingId": 5,
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "张大爷在连锁旅行社门店定了正规旅行社的桂林 5 日游，团费 2999 元，全程透明无购物，且配备随团医护人员",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "导游",
+                            "position": "right",
+                            "text": "张大爷，您要是累了，咱们的大巴上有轮椅，随时说！车上还备了急救箱，您放心！"
+                        }
+                    ]
+                },
+                // Scene 14: 分支2 - 过渡场景：张大爷打电话给小丽
+                {
+                    "background": "素材/小区内/家中/客厅.png",
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "张大爷拨通了小丽的电话",
+                            "isNarrator": true
+                        }
+                    ]
+                },
+                // Scene 15: 分支2 - 第一章：孙女的"科普"
+                {
+                    "background": "素材/小区内/家中/客厅.png",
+                    "dialogues": [
+                        {
+                            "character": "小丽",
+                            "position": "right",
+                            "text": "爷爷！999 元连来回机票都不够，肯定是购物团！我给您看个新闻，好多老人被这种团骗了！还有人因为团里没急救措施，突发疾病没救过来……"
+                        },
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "（小丽发过来低价团坑人 + 安全事故的案例）",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "张建国",
+                            "position": "left",
+                            "text": "这么吓人？那我不找这家了。",
+                            "hasChoice": true,
+                            "choices": [
+                                {
+                                    "text": "让小丽帮忙规划自由行",
+                                    "choiceId": "free_travel"
+                                },
+                                {
+                                    "text": "和老同事老王一起报正规老年团",
+                                    "choiceId": "elderly_group"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                // Scene 16: 分支2C1 - 第二章：定制的"惬意之旅" → 结局6
+                {
+                    "background": "素材/自由行/象牙山.png",
+                    "isEndingScene": true,
+                    "endingId": 6,
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "小丽给张大爷订了高铁票和景区附近的酒店，还做了详细攻略，张大爷每天慢悠悠逛景点，累了就歇。小丽特意给他准备了急救包，还提前查好了沿途的医院位置",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "张建国",
+                            "position": "left",
+                            "text": "小丽，爷爷现在在象牙山呢，风景真好！"
+                        }
+                    ]
+                },
+                // Scene 17: 分支2C2 - 第二章：老友同行的"快乐之旅" → 结局7
+                {
+                    "background": "素材/虚假旅游团/漓江江边/漓江江边.png",
+                    "isEndingScene": true,
+                    "endingId": 7,
+                    "dialogues": [
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "张大爷和老王一起报了'老年友好团'，行程宽松，配备随团医护人员，两人一路拍照、聊往事",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "",
+                            "position": "",
+                            "text": "途中老王有点头晕，医护人员立刻给测了血压、喂了药",
+                            "isNarrator": true
+                        },
+                        {
+                            "character": "老王",
+                            "position": "right",
+                            "text": "老张，还是这种团好，不赶时间，还放心！"
+                        }
+                    ]
+                }
+            ]
+        };
+
+        // 结局数据映射
+        const endingData = {
+            1: {
+                title: "结局 1：吃亏受累型",
+                text: "张大爷又气又悔，回来后失眠了好几天，玉镯成了'教训纪念品'。他没敢跟邻居说，怕丢人，只是再也不信低价旅游团了。"
+            },
+            2: {
+                title: "结局 2：行程缩水型",
+                text: "张大爷最后自己花 300 块买了游船票，却错过了最佳游览时间，桂林之旅草草收场。回家后越想越气，却因为没留证据，投诉无门。"
+            },
+            3: {
+                title: "结局 3：维权成功型",
+                text: "张大爷不仅顺利完成了桂林之旅，还成了小区里的'维权榜样'，经常给老邻居讲旅游避坑的事。"
+            },
+            4: {
+                title: "结局 4：妥协吃亏型",
+                text: "张大爷回来后跟小丽吐槽，小丽叹气说：'爷爷，您就是太怕麻烦了……'"
+            },
+            5: {
+                title: "结局 5：圆满安心型",
+                text: "张大爷游了漓江、逛了阳朔，拍了好多照片，回来给邻居看，说：'贵是贵点，但玩得踏实！'"
+            },
+            6: {
+                title: "结局 6：自在定制型",
+                text: "张大爷体验了自由行的乐趣，回来还学用手机订酒店，说以后要去更多地方'自由逛'。"
+            },
+            7: {
+                title: "结局 7：老友相伴型",
+                text: "张大爷和老王约定下次去云南，回来后还写了旅游日记，说'旅游就是图个开心和安全'。"
+            },
+            8: {
+                title: "结局 8：悲剧警示型",
+                text: "一场本应开心的旅游，因低价团的安全漠视酿成悲剧。该旅行社被吊销执照，涉事人员受到法律制裁，但张大爷的生命再也无法挽回。"
+            }
+        };
+
+        // 游戏状态
+        let currentSceneIndex = 0;
+        let currentDialogueIndex = 0;
+        let isTyping = false;
+        let viewingEndingFromGallery = false; // 标记是否从结局馆查看结局
+        let isAutoPlay = false; // 自动播放状态
+        let autoPlayTimer = null; // 自动播放定时器
+        let autoPlayDelay = 3000; // 自动播放延迟（毫秒），默认3秒
+        let isFastForward = false; // 快进状态
+        let fastForwardSpeed = 2.0; // 快进倍速（2-4倍速）
+        const normalTypingSpeed = 30; // 正常打字速度（毫秒）
+
+        // 获取角色图片路径
+        function getCharacterImagePath(characterName) {
+            // 处理角色名称映射
+            let imageName = characterName;
+            if (characterName === '张建国') {
+                imageName = '张大爷开心'; // 张建国默认使用张大爷开心的图片
+            } else if (characterName === '小李' || characterName === '导游小王' || characterName === '导游') {
+                imageName = '黑心导游'; // 小李、导游小王和导游都使用黑心导游的图片
+            } else if (characterName === '老王') {
+                imageName = '老王'; // 老王使用自己的图片，如果没有则尝试原名称
+            }
+            // 如果角色名已经包含图片名称（如"张大爷悲伤"、"张大爷开心"），直接使用
+            return `素材/人物/${imageName}.png`;
+        }
+
+        // 加载游戏数据（现在直接使用嵌入的数据）
+        function loadGameData() {
+            hideLoadingScreen();
+            // 每次打开游戏时，重置结局馆到初始状态（清除所有已解锁的结局）
+            resetEndingGallery();
+            // 立即尝试播放BGM（在显示主菜单之前）
+            startMenuBackgroundMusic();
+            // 设置BGM自动播放监听器（如果自动播放失败，在用户交互时播放）
+            setupBgmAutoPlay();
+            // 显示开始菜单，不直接开始游戏
+            showStartMenu();
+        }
+        
+        // 重置结局馆到初始状态
+        function resetEndingGallery() {
+            try {
+                // 清除所有已解锁的结局记录
+                localStorage.removeItem('unlockedEndings');
+            } catch (e) {
+                console.error('重置结局馆失败:', e);
+            }
+        }
+
+        // 显示开始菜单
+        function showStartMenu() {
+            const startMenu = document.getElementById('startMenu');
+            startMenu.classList.remove('hidden');
+            // 播放主菜单BGM（尝试立即播放）
+            startMenuBackgroundMusic();
+        }
+        
+        // 播放主菜单BGM
+        function startMenuBackgroundMusic() {
+            const menuBgmPath = '素材/音乐包/背景音乐.mp3';
+            // 如果BGM还没播放，或者已暂停，则开始播放
+            if (!currentMusic || currentMusic.paused || !currentMusicPath || currentMusicPath !== menuBgmPath) {
+                try {
+                    playMusic(menuBgmPath, true); // 循环播放
+                } catch (e) {
+                    console.log('主菜单BGM文件不存在或加载失败，游戏将继续运行（无背景音乐）');
+                }
+            } else if (currentMusic && currentMusic.paused) {
+                // 如果BGM已加载但暂停了，恢复播放
+                currentMusic.play().catch(error => {
+                    console.log('BGM恢复播放失败:', error);
+                });
+            }
+        }
+        
+        // 设置全局BGM自动播放监听器（在用户第一次交互时播放）
+        function setupBgmAutoPlay() {
+            // 如果已经有监听器，不需要重复添加
+            if (window.bgmAutoPlaySetup) {
+                return;
+            }
+            window.bgmAutoPlaySetup = true;
+            
+            const tryPlayBgm = function() {
+                // 如果BGM还没播放，尝试播放
+                if (!currentMusic || currentMusic.paused || !currentMusicPath) {
+                    startMenuBackgroundMusic();
+                } else if (currentMusic && currentMusic.paused) {
+                    // 如果已加载但暂停，恢复播放
+                    currentMusic.play().catch(() => {});
+                }
+                // 移除监听器（只需触发一次）
+                document.removeEventListener('click', tryPlayBgm);
+                document.removeEventListener('keydown', tryPlayBgm);
+                document.removeEventListener('touchstart', tryPlayBgm);
+            };
+            
+            // 监听各种用户交互事件
+            document.addEventListener('click', tryPlayBgm, { once: true });
+            document.addEventListener('keydown', tryPlayBgm, { once: true });
+            document.addEventListener('touchstart', tryPlayBgm, { once: true });
+        }
+
+        // 隐藏开始菜单
+        function hideStartMenu() {
+            const startMenu = document.getElementById('startMenu');
+            startMenu.classList.add('hidden');
+        }
+
+        // 开始游戏（从开始菜单调用）
+        function startGame() {
+            // 确保BGM正在播放（用户点击开始游戏时，BGM应该能够播放）
+            startMenuBackgroundMusic();
+            hideStartMenu();
+            // 隐藏游戏介绍和结局馆（如果打开的话）
+            closeIntro();
+            closeEndingGallery();
+            // 先显示前情提要
+            showPrologue();
+        }
+
+        // 显示前情提要
+        function showPrologue() {
+            const prologueScreen = document.getElementById('prologueScreen');
+            prologueScreen.classList.add('show');
+        }
+
+        // 关闭前情提要，开始正式游戏
+        function closePrologue() {
+            const prologueScreen = document.getElementById('prologueScreen');
+            prologueScreen.classList.remove('show');
+            // 前情提要关闭后，开始游戏流程
+            setTimeout(() => {
+                // 确保BGM正在播放（BGM从主菜单开始，一直持续到游戏结束）
+                if (!currentMusic || currentMusic.paused) {
+                    startMenuBackgroundMusic();
+                }
+                startGameplay();
+            }, 500);
+        }
+        
+        // 停止背景音乐
+        function stopBackgroundMusic() {
+            stopMusic();
+        }
+
+        // 显示游戏介绍
+        function showIntro() {
+            const introScreen = document.getElementById('introScreen');
+            introScreen.classList.add('show');
+        }
+
+        // 关闭游戏介绍
+        function closeIntro() {
+            const introScreen = document.getElementById('introScreen');
+            introScreen.classList.remove('show');
+        }
+
+        // 剧情分支数据
+        const storyBranches = [
+            {
+                id: 'start',
+                title: '开场',
+                description: '张大爷在小区楼下取报纸，看到宣传单',
+                sceneIndex: 0,
+                dialogueIndex: 0,
+                path: '开场'
+            },
+            {
+                id: 'branch1_direct',
+                title: '分支1：直接打电话咨询',
+                description: '立刻拨通宣传单上的电话，与销售小李通话',
+                sceneIndex: 1,
+                dialogueIndex: 0,
+                path: '开场 → 直接打电话'
+            },
+            {
+                id: 'branch1_sign',
+                title: '当场报名',
+                description: '选择当场报名，约定明天去旅行社签合同',
+                sceneIndex: 2,
+                dialogueIndex: 0,
+                path: '开场 → 直接打电话 → 当场报名'
+            },
+            {
+                id: 'branch1_hotel_tolerate',
+                title: '酒店：忍了，跟着导游走',
+                description: '面对酒店问题选择忍让，跟随导游继续行程',
+                sceneIndex: 3,
+                dialogueIndex: 0,
+                path: '开场 → 直接打电话 → 当场报名 → 忍了'
+            },
+            {
+                id: 'branch1_hotel_argue',
+                title: '酒店：理论，要求按合同',
+                description: '拿出合同和导游理论，要求按合同执行',
+                sceneIndex: 7,
+                dialogueIndex: 0,
+                path: '开场 → 直接打电话 → 当场报名 → 理论'
+            },
+            {
+                id: 'branch1_buy_jade',
+                title: '购物陷阱：买玉镯',
+                description: '架不住劝说，买了一个玉镯',
+                sceneIndex: 3,
+                dialogueIndex: 2,
+                path: '开场 → 直接打电话 → 当场报名 → 忍了 → 买玉镯'
+            },
+            {
+                id: 'branch1_refuse_buy',
+                title: '购物陷阱：坚决不买',
+                description: '坚决不买，坐在角落玩手机',
+                sceneIndex: 3,
+                dialogueIndex: 2,
+                path: '开场 → 直接打电话 → 当场报名 → 忍了 → 不买'
+            },
+            {
+                id: 'branch1_complain',
+                title: '维权：打电话投诉',
+                description: '打电话给 12301 旅游投诉热线',
+                sceneIndex: 7,
+                dialogueIndex: 2,
+                path: '开场 → 直接打电话 → 当场报名 → 理论 → 投诉'
+            },
+            {
+                id: 'branch1_give_up',
+                title: '妥协：放弃追究',
+                description: '听小李的"下次补偿"，放弃追究',
+                sceneIndex: 7,
+                dialogueIndex: 2,
+                path: '开场 → 直接打电话 → 当场报名 → 理论 → 放弃'
+            },
+            {
+                id: 'branch1_check',
+                title: '分支1：查资质',
+                description: '犹豫后自己查旅行社资质，识破黑旅行社',
+                sceneIndex: 10,
+                dialogueIndex: 0,
+                path: '开场 → 直接打电话 → 查资质'
+            },
+            {
+                id: 'branch1_ask_xiaoli',
+                title: '找正规旅行社：打电话给小丽',
+                description: '打电话给小丽，让她帮忙找正规旅行社',
+                sceneIndex: 10,
+                dialogueIndex: 1,
+                path: '开场 → 直接打电话 → 查资质 → 找小丽'
+            },
+            {
+                id: 'branch1_go_shop',
+                title: '找正规旅行社：自己去门店',
+                description: '自己去小区附近的连锁旅行社门店咨询',
+                sceneIndex: 10,
+                dialogueIndex: 1,
+                path: '开场 → 直接打电话 → 查资质 → 自己去'
+            },
+            {
+                id: 'branch2_call_xiaoli',
+                title: '分支2：先问孙女小丽',
+                description: '先打电话问问孙女小丽的意见',
+                sceneIndex: 13,
+                dialogueIndex: 0,
+                path: '开场 → 问小丽'
+            },
+            {
+                id: 'branch2_xiaoli_advice',
+                title: '小丽的科普',
+                description: '小丽提醒低价旅游团的陷阱',
+                sceneIndex: 14,
+                dialogueIndex: 0,
+                path: '开场 → 问小丽 → 小丽的科普'
+            },
+            {
+                id: 'branch2_free_travel',
+                title: '自由行',
+                description: '让小丽帮忙规划自由行',
+                sceneIndex: 15,
+                dialogueIndex: 0,
+                path: '开场 → 问小丽 → 自由行'
+            },
+            {
+                id: 'branch2_elderly_group',
+                title: '正规老年团',
+                description: '和老同事老王一起报正规老年团',
+                sceneIndex: 16,
+                dialogueIndex: 0,
+                path: '开场 → 问小丽 → 正规老年团'
+            }
+        ];
+
+        // 显示剧情树
+        function showStoryTree() {
+            const storyTree = document.getElementById('storyTree');
+            updateStoryTree();
+            storyTree.classList.add('show');
+        }
+
+        // 更新剧情树显示
+        function updateStoryTree() {
+            const storyTreeList = document.getElementById('storyTreeList');
+            if (!storyTreeList) return;
+            
+            storyTreeList.innerHTML = '';
+            
+            // 显示所有剧情分支
+            storyBranches.forEach(branch => {
+                const branchItem = document.createElement('div');
+                branchItem.className = 'story-branch';
+                branchItem.onclick = () => jumpToStoryBranch(branch.id);
+                
+                branchItem.innerHTML = `
+                    <h3>${branch.title}</h3>
+                    <p>${branch.description}</p>
+                    <p class="branch-path">${branch.path}</p>
+                `;
+                
+                storyTreeList.appendChild(branchItem);
+            });
+        }
+
+        // 关闭剧情树
+        function closeStoryTree() {
+            const storyTree = document.getElementById('storyTree');
+            storyTree.classList.remove('show');
+        }
+
+        // 显示设置界面
+        function showSettings() {
+            const settingsScreen = document.getElementById('settingsScreen');
+            if (!settingsScreen) return;
+            
+            // 更新音量滑块的值
+            const musicVolumeSlider = document.getElementById('musicVolume');
+            const soundVolumeSlider = document.getElementById('soundVolume');
+            const musicVolumeValue = document.getElementById('musicVolumeValue');
+            const soundVolumeValue = document.getElementById('soundVolumeValue');
+            
+            if (musicVolumeSlider && musicVolumeValue) {
+                musicVolumeSlider.value = musicVolume;
+                musicVolumeValue.textContent = musicVolume;
+            }
+            
+            if (soundVolumeSlider && soundVolumeValue) {
+                soundVolumeSlider.value = soundVolume;
+                soundVolumeValue.textContent = soundVolume;
+            }
+            
+            // 更新快进倍速滑块的值
+            const fastForwardSpeedSlider = document.getElementById('fastForwardSpeed');
+            const fastForwardSpeedValue = document.getElementById('fastForwardSpeedValue');
+            if (fastForwardSpeedSlider && fastForwardSpeedValue) {
+                fastForwardSpeedSlider.value = fastForwardSpeed;
+                fastForwardSpeedValue.textContent = fastForwardSpeed.toFixed(1);
+            }
+            
+            settingsScreen.classList.add('show');
+        }
+
+        // 关闭设置界面
+        function closeSettings() {
+            const settingsScreen = document.getElementById('settingsScreen');
+            if (settingsScreen) {
+                settingsScreen.classList.remove('show');
+            }
+            // 同时关闭快捷键说明界面（如果打开）
+            closeShortcuts();
+        }
+
+        // 显示快捷键说明界面
+        function showShortcuts() {
+            const shortcutsScreen = document.getElementById('shortcutsScreen');
+            if (shortcutsScreen) {
+                shortcutsScreen.classList.add('show');
+            }
+        }
+
+        // 关闭快捷键说明界面
+        function closeShortcuts() {
+            const shortcutsScreen = document.getElementById('shortcutsScreen');
+            if (shortcutsScreen) {
+                shortcutsScreen.classList.remove('show');
+            }
+        }
+
+        // 初始化设置界面的事件监听器
+        function initSettings() {
+            const musicVolumeSlider = document.getElementById('musicVolume');
+            const soundVolumeSlider = document.getElementById('soundVolume');
+            const musicVolumeValue = document.getElementById('musicVolumeValue');
+            const soundVolumeValue = document.getElementById('soundVolumeValue');
+            
+            if (musicVolumeSlider && musicVolumeValue) {
+                // 初始化显示当前音量
+                musicVolumeSlider.value = musicVolume;
+                musicVolumeValue.textContent = musicVolume;
+                
+                // 监听滑块变化
+                musicVolumeSlider.addEventListener('input', function() {
+                    const volume = parseInt(this.value);
+                    musicVolumeValue.textContent = volume;
+                    updateMusicVolume(volume);
+                });
+            }
+            
+            if (soundVolumeSlider && soundVolumeValue) {
+                // 初始化显示当前音量
+                soundVolumeSlider.value = soundVolume;
+                soundVolumeValue.textContent = soundVolume;
+                
+                // 监听滑块变化
+                soundVolumeSlider.addEventListener('input', function() {
+                    const volume = parseInt(this.value);
+                    soundVolumeValue.textContent = volume;
+                    updateSoundVolume(volume);
+                });
+            }
+            
+            // 快进倍速滑块
+            const fastForwardSpeedSlider = document.getElementById('fastForwardSpeed');
+            const fastForwardSpeedValue = document.getElementById('fastForwardSpeedValue');
+            if (fastForwardSpeedSlider && fastForwardSpeedValue) {
+                // 初始化显示当前快进倍速
+                fastForwardSpeedSlider.value = fastForwardSpeed;
+                fastForwardSpeedValue.textContent = fastForwardSpeed.toFixed(1);
+                
+                // 监听滑块变化
+                fastForwardSpeedSlider.addEventListener('input', function() {
+                    const speed = parseFloat(this.value);
+                    fastForwardSpeed = speed;
+                    fastForwardSpeedValue.textContent = speed.toFixed(1);
+                    saveFastForwardSettings();
+                });
+            }
+        }
+
+        // 启动快进
+        function startFastForward() {
+            if (!isFastForward) {
+                isFastForward = true;
+                const fastForwardBtn = document.getElementById('fastForwardBtn');
+                if (fastForwardBtn) {
+                    fastForwardBtn.classList.add('active');
+                    fastForwardBtn.textContent = `快进 ${fastForwardSpeed.toFixed(1)}x [Ctrl]`;
+                }
+            }
+        }
+
+        // 停止快进
+        function stopFastForward() {
+            if (isFastForward) {
+                isFastForward = false;
+                const fastForwardBtn = document.getElementById('fastForwardBtn');
+                if (fastForwardBtn) {
+                    fastForwardBtn.classList.remove('active');
+                    fastForwardBtn.textContent = '快进 [Ctrl]';
+                }
+            }
+        }
+
+        // 跳转到剧情分支
+        function jumpToStoryBranch(branchId) {
+            const branch = storyBranches.find(b => b.id === branchId);
+            if (!branch) {
+                console.error('未找到剧情分支:', branchId);
+                return;
+            }
+            
+            // 关闭剧情树
+            closeStoryTree();
+            
+            // 重置游戏状态
+            const targetSceneIndex = branch.sceneIndex;
+            const targetDialogueIndex = branch.dialogueIndex;
+            dialogueHistory = [];
+            dialogueStack = [];
+            playerChoices = {};
+            
+            // 检查场景是否有效
+            if (!gameData || !gameData.scenes || targetSceneIndex >= gameData.scenes.length) {
+                console.error('无效的场景索引:', targetSceneIndex);
+                showMessage('场景加载错误，请重新开始', 2000);
+                return;
+            }
+            
+            const scene = gameData.scenes[targetSceneIndex];
+            if (!scene || !scene.dialogues) {
+                console.error('场景数据不存在:', targetSceneIndex);
+                showMessage('场景数据错误，请重新开始', 2000);
+                return;
+            }
+            
+            // 停止当前播放的音频
+            stopSound();
+            
+            // 隐藏所有其他界面
+            const startMenu = document.getElementById('startMenu');
+            if (startMenu) {
+                startMenu.classList.remove('show');
+                startMenu.classList.add('hidden');
+            }
+            const introScreen = document.getElementById('introScreen');
+            if (introScreen) {
+                introScreen.classList.remove('show');
+            }
+            const endingGallery = document.getElementById('endingGallery');
+            if (endingGallery) {
+                endingGallery.classList.remove('show');
+            }
+            const endingScreen = document.getElementById('endingScreen');
+            if (endingScreen) {
+                endingScreen.classList.remove('show');
+            }
+            
+            // 显示游戏容器
+            const gameContainer = document.getElementById('gameContainer');
+            if (gameContainer) {
+                gameContainer.classList.add('show');
+                gameContainer.classList.remove('hidden');
+                // 移除内联样式，使用CSS类控制显示
+                gameContainer.style.display = '';
+                gameContainer.classList.add('show');
+            }
+            
+            // 设置背景
+            const backgroundLayer = document.getElementById('backgroundLayer');
+            if (backgroundLayer && scene.background) {
+                backgroundLayer.style.backgroundImage = `url('${scene.background}')`;
+            }
+            
+            // 确保对话层可见
+            const dialogueLayer = document.getElementById('dialogueLayer');
+            if (dialogueLayer) {
+                dialogueLayer.style.display = 'block';
+                dialogueLayer.classList.remove('hidden');
+                dialogueLayer.style.visibility = 'visible';
+                dialogueLayer.style.opacity = '1';
+            }
+            
+            // 设置场景索引和对话索引
+            currentSceneIndex = targetSceneIndex;
+            
+            // 确保对话索引在有效范围内
+            let finalDialogueIndex = targetDialogueIndex;
+            if (targetDialogueIndex >= 0 && targetDialogueIndex < scene.dialogues.length) {
+                currentDialogueIndex = targetDialogueIndex;
+                finalDialogueIndex = targetDialogueIndex;
+            } else {
+                currentDialogueIndex = 0;
+                finalDialogueIndex = 0;
+            }
+            
+            // 隐藏所有角色
+            hideAllCharacters();
+            
+            // 保存场景引用，避免闭包问题
+            const targetScene = scene;
+            
+            setTimeout(() => {
+                // 设置全局变量
+                currentSceneIndex = targetSceneIndex;
+                currentDialogueIndex = finalDialogueIndex;
+                
+                console.log('跳转到场景:', currentSceneIndex, '对话:', currentDialogueIndex, '场景对话总数:', targetScene.dialogues.length);
+                
+                // 再次确保游戏容器可见
+                if (gameContainer) {
+                    gameContainer.classList.add('show');
+                    gameContainer.classList.remove('hidden');
+                    gameContainer.style.display = 'block';
+                }
+                
+                // 直接调用showDialogue，不通过loadScene
+                try {
+                    showDialogue(currentSceneIndex, currentDialogueIndex);
+                } catch (error) {
+                    console.error('显示对话时出错:', error);
+                    console.error('错误详情:', error.stack);
+                    showMessage('跳转失败，请重试', 2000);
+                }
+            }, 300);
+        }
+
+        // 显示结局馆
+        function showEndingGallery() {
+            const endingGallery = document.getElementById('endingGallery');
+            // 每次打开时重置并更新结局馆（重新加载最新的解锁状态）
+            updateEndingGallery();
+            endingGallery.classList.add('show');
+        }
+
+        // 更新结局馆显示
+        function updateEndingGallery() {
+            const endingList = document.getElementById('endingList');
+            const endingContent = document.getElementById('endingContent');
+            if (!endingList || !endingContent) return;
+            
+            // 每次打开时重新获取最新的解锁状态（重置）
+            const unlockedEndings = getUnlockedEndings();
+            endingList.innerHTML = '';
+            
+            // 更新统计信息
+            const countText = endingContent.querySelector('.ending-count');
+            if (countText) {
+                countText.textContent = `已解锁：${unlockedEndings.length} / 8`;
+            }
+            
+            // 检查是否解锁了所有结局，显示成就
+            const achievementBadge = document.getElementById('achievementBadge');
+            if (achievementBadge) {
+                if (unlockedEndings.length >= 8) {
+                    // 确保包含所有8个结局ID
+                    const allUnlocked = [1, 2, 3, 4, 5, 6, 7, 8].every(id => unlockedEndings.includes(id));
+                    if (allUnlocked) {
+                        achievementBadge.classList.remove('hidden');
+                        achievementBadge.classList.add('show');
+                    } else {
+                        achievementBadge.classList.add('hidden');
+                        achievementBadge.classList.remove('show');
+                    }
+                } else {
+                    achievementBadge.classList.add('hidden');
+                    achievementBadge.classList.remove('show');
+                }
+            }
+            
+            // 显示所有8个结局
+            for (let i = 1; i <= 8; i++) {
+                const ending = endingData[i];
+                if (!ending) continue;
+                
+                const isUnlocked = unlockedEndings.includes(i);
+                const endingItem = document.createElement('div');
+                endingItem.className = 'ending-item' + (isUnlocked ? '' : ' locked');
+                endingItem.onclick = isUnlocked ? () => viewEndingDetail(i) : null;
+                endingItem.style.cursor = isUnlocked ? 'pointer' : 'not-allowed';
+                
+                // 截取文本预览，避免过长
+                const previewText = ending.text.length > 40 ? ending.text.substring(0, 40) + '...' : ending.text;
+                
+                endingItem.innerHTML = `
+                    <h3>${ending.title}</h3>
+                    ${isUnlocked ? 
+                        `<p style="font-size: 14px; opacity: 0.9; margin-top: 10px; line-height: 1.6;">${previewText}</p>
+                         <p style="font-size: 12px; color: #4CAF50; margin-top: 10px; font-weight: bold;">✓ 已解锁</p>` :
+                        `<p style="font-size: 14px; opacity: 0.7; margin-top: 10px;">？？？</p>
+                         <p style="font-size: 12px; opacity: 0.5; margin-top: 5px;">完成游戏解锁</p>`
+                    }
+                `;
+                
+                endingList.appendChild(endingItem);
+            }
+        }
+
+        // 查看结局详情
+        function viewEndingDetail(endingId) {
+            const ending = endingData[endingId];
+            if (!ending) return;
+            
+            // 标记是从结局馆查看的
+            viewingEndingFromGallery = true;
+            
+            // 关闭结局馆
+            closeEndingGallery();
+            
+            // 显示结局详情（使用结局界面）
+            const endingScreen = document.getElementById('endingScreen');
+            const endingTitle = document.getElementById('endingTitle');
+            const endingText = document.getElementById('endingText');
+            
+            endingTitle.textContent = ending.title;
+            endingText.textContent = ending.text;
+            
+            endingScreen.classList.add('show');
+        }
+
+        // 关闭结局馆
+        function closeEndingGallery() {
+            const endingGallery = document.getElementById('endingGallery');
+            endingGallery.classList.remove('show');
+        }
+
+        // 隐藏加载屏幕
+        function hideLoadingScreen() {
+            const loading = document.getElementById('loadingScreen');
+            loading.style.opacity = '0';
+            setTimeout(() => {
+                loading.style.display = 'none';
+            }, 500);
+        }
+
+        // 开始游戏流程
+        function startGameplay() {
+            if (!gameData || !gameData.scenes || gameData.scenes.length === 0) {
+                alert('没有找到游戏场景数据');
+                return;
+            }
+            // 显示游戏容器（使用CSS类控制显示）
+            const gameContainer = document.getElementById('gameContainer');
+            if (gameContainer) {
+                // 移除任何可能的内联样式，让CSS类控制显示
+                gameContainer.style.display = '';
+                gameContainer.classList.add('show');
+                // 确保对话层也显示
+                const dialogueLayer = document.getElementById('dialogueLayer');
+                if (dialogueLayer) {
+                    dialogueLayer.style.display = 'flex';
+                }
+            }
+            // 初始化游戏状态
+            currentSceneIndex = 0;
+            currentDialogueIndex = 0;
+            dialogueHistory = [];
+            dialogueStack = [];
+            playerChoices = {};
+            // 重置打字状态
+            isTyping = false;
+            if (typingTimer) {
+                clearTimeout(typingTimer);
+                typingTimer = null;
+            }
+            // 加载第一个场景
+            loadScene(currentSceneIndex);
+        }
+
+        // 加载场景
+        function loadScene(sceneIndex, preserveDialogueIndex = false) {
+            if (sceneIndex >= gameData.scenes.length) {
+                alert('游戏结束！');
+                return;
+            }
+
+            // 停止当前播放的音频
+            stopSound();
+
+            // 安全检查
+            if (sceneIndex < 0 || sceneIndex >= gameData.scenes.length) {
+                console.error('无效的场景索引:', sceneIndex);
+                showMessage('场景加载错误，请重新开始', 2000);
+                return;
+            }
+
+            const scene = gameData.scenes[sceneIndex];
+            if (!scene) {
+                console.error('场景数据不存在:', sceneIndex);
+                showMessage('场景数据错误，请重新开始', 2000);
+                return;
+            }
+            
+            const backgroundLayer = document.getElementById('backgroundLayer');
+            if (!backgroundLayer) {
+                console.error('背景层元素不存在');
+                return;
+            }
+            
+            // 设置背景
+            backgroundLayer.style.backgroundImage = `url('${scene.background}')`;
+            
+            // 注意：BGM已在主菜单开始播放，场景切换时不重新播放，保持连续播放
+            
+            // 更新场景索引
+            const prevSceneIndex = currentSceneIndex;
+            currentSceneIndex = sceneIndex;
+            
+            // 如果切换到新场景，重置对话索引为0（除非是从存档读取或明确要求保留）
+            if (!preserveDialogueIndex && prevSceneIndex !== sceneIndex && dialogueStack.length === 0) {
+                currentDialogueIndex = 0;
+            }
+            
+            // 确保对话索引在有效范围内
+            if (scene.dialogues && currentDialogueIndex >= scene.dialogues.length) {
+                currentDialogueIndex = 0;
+            }
+            
+            // 隐藏所有角色
+            hideAllCharacters();
+            
+            // 显示对话
+            setTimeout(() => {
+                showDialogue(sceneIndex, currentDialogueIndex);
+                // 如果开启了自动播放，在对话显示后会通过typeText的回调自动继续
+            }, 500);
+        }
+
+        // 显示对话
+        function showDialogue(sceneIndex, dialogueIndex) {
+            // 隐藏返回主菜单按钮（如果存在且当前不是结局场景）
+            const endingBtn = document.getElementById('endingReturnBtn');
+            if (endingBtn) {
+                endingBtn.style.display = 'none';
+            }
+            // 安全检查
+            if (!gameData || !gameData.scenes || sceneIndex >= gameData.scenes.length) {
+                console.error('Invalid scene index:', sceneIndex);
+                return;
+            }
+            
+            const scene = gameData.scenes[sceneIndex];
+            if (!scene || !scene.dialogues) {
+                console.error('Invalid scene data:', sceneIndex);
+                return;
+            }
+            
+            if (dialogueIndex >= scene.dialogues.length) {
+                // 场景结束，检查是否是结局场景
+                if (scene.isEndingScene && scene.endingId) {
+                    // 显示结局界面
+                    showEndingScreen(scene.endingId);
+                } else {
+                    // 不是结局场景，尝试加载下一个场景
+                    currentSceneIndex++;
+                    currentDialogueIndex = 0;
+                    if (currentSceneIndex < gameData.scenes.length) {
+                        setTimeout(() => {
+                            loadScene(currentSceneIndex);
+                        }, 500);
+                    } else {
+                        // 没有更多场景了，显示提示
+                        console.warn('游戏场景已全部完成');
+                        showMessage('游戏结束！', 2000);
+                    }
+                }
+                return;
+            }
+
+            const dialogue = scene.dialogues[dialogueIndex];
+            if (!dialogue) {
+                console.error('Invalid dialogue:', sceneIndex, dialogueIndex);
+                return;
+            }
+            
+            const characterName = dialogue.character || '';
+            const position = dialogue.position || '';
+            const text = dialogue.text || '';
+            const isNarrator = dialogue.isNarrator || (!characterName || characterName === '');
+            const dialogueLayer = document.getElementById('dialogueLayer');
+            
+            if (!dialogueLayer) {
+                console.error('Missing dialogue layer element');
+                return;
+            }
+            
+            if (typeof text === 'undefined' || text === null) {
+                console.error('Missing dialogue text:', dialogue);
+                return;
+            }
+
+            // 初始化显示名称变量
+            let displayName = '';
+
+            // 如果是旁白，隐藏所有角色，并添加旁白类
+            if (isNarrator) {
+                hideAllCharacters();
+                dialogueLayer.classList.add('narrator');
+                document.getElementById('speakerName').textContent = '';
+                displayName = '旁白';
+            } else {
+                // 移除旁白类
+                dialogueLayer.classList.remove('narrator');
+                // 更新角色显示
+                updateCharacters(characterName, position, scene.dialogues, dialogueIndex);
+
+                // 显示说话者名称和对话（处理角色名称映射）
+                displayName = characterName.replace(/\d+$/, ''); // 移除文件名中的数字
+                // 将所有张大爷相关的角色名改为"我"
+                if (displayName === '张建国' || displayName === '张大爷' || displayName.includes('张大爷')) {
+                    displayName = '我';
+                }
+                document.getElementById('speakerName').textContent = displayName;
+            }
+            
+            // 添加到对话历史记录和对话栈（在显示文字时添加）
+            addToDialogueHistory(displayName, text, sceneIndex, dialogueIndex);
+            dialogueStack.push({
+                sceneIndex: sceneIndex,
+                dialogueIndex: dialogueIndex
+            });
+            updatePrevButton();
+            
+            // 如果有选择点，标记需要选择，但不自动显示
+            if (dialogue.hasChoice && dialogue.choices) {
+                // 标记当前对话有选择选项
+                window.currentDialogueHasChoice = {
+                    choices: dialogue.choices,
+                    sceneIndex: sceneIndex,
+                    dialogueIndex: dialogueIndex
+                };
+                // 有选择选项时，打字完成后停止自动播放
+                typeText(text, () => {
+                    stopAutoPlay();
+                });
+            } else {
+                window.currentDialogueHasChoice = null;
+                // 打字完成后，如果开启了自动播放，启动自动播放定时器
+                typeText(text, () => {
+                    if (isAutoPlay && !window.currentDialogueHasChoice) {
+                        scheduleAutoPlay();
+                    }
+                });
+            }
+        }
+
+        // 添加到对话历史
+        function addToDialogueHistory(characterName, text, sceneIndex, dialogueIndex) {
+            // 检查是否已存在相同的对话（避免重复添加）
+            const exists = dialogueHistory.some(item => 
+                item.sceneIndex === sceneIndex && 
+                item.dialogueIndex === dialogueIndex
+            );
+            
+            if (!exists) {
+                dialogueHistory.push({
+                    character: characterName,
+                    text: text,
+                    sceneIndex: sceneIndex,
+                    dialogueIndex: dialogueIndex,
+                    timestamp: Date.now()
+                });
+            }
+        }
+
+        // 显示选择界面
+        function showChoices(choices, sceneIndex, dialogueIndex) {
+            const choiceOverlay = document.getElementById('choiceOverlay');
+            const choiceButtons = document.getElementById('choiceButtons');
+            
+            // 清空之前的选择按钮
+            choiceButtons.innerHTML = '';
+            
+            // 在选择栈中记录选择点（用于上一句功能）
+            // 检查是否已经记录过这个选择点
+            const choicePointExists = dialogueStack.some(item => 
+                item.sceneIndex === sceneIndex && 
+                item.dialogueIndex === dialogueIndex && 
+                item.isChoicePoint === true
+            );
+            
+            if (!choicePointExists) {
+                dialogueStack.push({
+                    sceneIndex: sceneIndex,
+                    dialogueIndex: dialogueIndex,
+                    isChoicePoint: true
+                });
+            }
+            
+            // 创建选择按钮
+            choices.forEach((choice, index) => {
+                const button = document.createElement('button');
+                button.className = 'choice-btn';
+                button.innerHTML = `<span class="choice-number">${index + 1}</span>${choice.text}`;
+                button.onclick = () => {
+                    makeChoice(choice.choiceId, sceneIndex, dialogueIndex);
+                };
+                choiceButtons.appendChild(button);
+            });
+            
+            // 显示选择界面
+            choiceOverlay.classList.add('show');
+            
+            // 遇到选项时停止自动播放
+            stopAutoPlay();
+        }
+
+        // 隐藏选择界面
+        function hideChoices() {
+            const choiceOverlay = document.getElementById('choiceOverlay');
+            choiceOverlay.classList.remove('show');
+        }
+
+        // 做出选择
+        function makeChoice(choiceId, sceneIndex, dialogueIndex) {
+            // 记录选择
+            playerChoices[`scene_${sceneIndex}_dialogue_${dialogueIndex}`] = choiceId;
+            
+            // 隐藏选择界面
+            hideChoices();
+            
+            // 清除选择标记
+            window.currentDialogueHasChoice = null;
+            
+            // 如果开启了自动播放，在选择完成后延迟继续自动播放
+            const wasAutoPlay = isAutoPlay;
+            
+            // 根据选择跳转到不同的剧情分支
+            handleChoice(choiceId, sceneIndex, dialogueIndex);
+            
+            // 如果之前开启了自动播放，在场景加载完成后继续自动播放
+            if (wasAutoPlay) {
+                setTimeout(() => {
+                    if (isAutoPlay) {
+                        startAutoPlay();
+                    }
+                }, 1000); // 等待场景加载完成
+            }
+        }
+
+        // 处理选择结果
+        function handleChoice(choiceId, sceneIndex, dialogueIndex) {
+            // 根据选择决定后续剧情
+            if (choiceId === 'call_direct') {
+                // 选择直接打电话，先播放电话铃声
+                playSound('素材/声音包/电话声.mp3', () => {
+                    // 电话铃声播放完成后，加载场景1（直接打电话的剧情）
+                    currentSceneIndex = 1;
+                    currentDialogueIndex = 0;
+                    loadScene(currentSceneIndex);
+                });
+            } else if (choiceId === 'call_xiaoli') {
+                // 选择先问孙女，先播放电话铃声，然后跳转到场景14（电话过渡场景）
+                // 注意：Scene 2被合并到Scene 3，所以Scene 14在数组中的实际索引是13
+                playSound('素材/声音包/电话声.mp3', () => {
+                    // 电话铃声播放完成后，加载场景14（打电话过渡场景）
+                    currentSceneIndex = 13;
+                    currentDialogueIndex = 0;
+                    loadScene(currentSceneIndex);
+                });
+            } else if (choiceId === 'sign_contract') {
+                // 选择当场报名，跳转到场景2（酒店场景，已合并旁白）
+                currentSceneIndex = 2;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'hesitate_check') {
+                // 选择犹豫并查资质，跳转到场景10（查资质的剧情，索引前移1）
+                currentSceneIndex = 10;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'tolerate') {
+                // 选择忍了，跳转到场景3（购物陷阱，索引前移1）
+                currentSceneIndex = 3;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'argue') {
+                // 选择理论，跳转到场景7（旅行社的敷衍，索引前移1）
+                currentSceneIndex = 7;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'buy_jade') {
+                // 选择买玉镯，跳转到场景4（结局1，索引前移1）
+                currentSceneIndex = 4;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'refuse_buy') {
+                // 选择不买，跳转到场景5（结局2，索引前移1）
+                // 50%概率触发心脏病事件（场景6）
+                if (Math.random() < 0.5) {
+                    currentSceneIndex = 6; // 心脏病突发结局8，索引前移1
+                } else {
+                    currentSceneIndex = 5; // 正常结局2，索引前移1
+                }
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'complain_12301') {
+                // 选择投诉，跳转到场景8（结局3，索引前移1）
+                currentSceneIndex = 8;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'give_up') {
+                // 选择放弃追究，跳转到场景9（结局4，索引前移1）
+                currentSceneIndex = 9;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'ask_xiaoli_for_help') {
+                // 选择找小丽，跳转到场景12（结局5，小丽帮报的）
+                // 注意：Scene 2被合并到Scene 3，所以Scene 12在数组中的实际索引是11
+                currentSceneIndex = 11;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'go_to_shop') {
+                // 选择自己去门店，跳转到场景13（结局5，自己定的）
+                // 注意：Scene 2被合并到Scene 3，所以Scene 13在数组中的实际索引是12
+                currentSceneIndex = 12;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'free_travel') {
+                // 选择自由行，跳转到场景16（结局6）
+                // 注意：Scene 2被合并到Scene 3，所以Scene 16在数组中的实际索引是15
+                currentSceneIndex = 15;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else if (choiceId === 'elderly_group') {
+                // 选择正规老年团，跳转到Scene 17（结局7）
+                // 注意：Scene 2被合并到Scene 3，所以Scene 17在数组中的实际索引是16
+                currentSceneIndex = 16;
+                currentDialogueIndex = 0;
+                setTimeout(() => {
+                    loadScene(currentSceneIndex);
+                }, 500);
+            } else {
+                // 未知的选择ID，记录错误并继续当前场景的下一个对话
+                console.warn('未知的选择ID:', choiceId);
+                currentDialogueIndex++;
+                // 安全检查
+                if (sceneIndex < gameData.scenes.length) {
+                    const scene = gameData.scenes[sceneIndex];
+                    if (scene && scene.dialogues && currentDialogueIndex < scene.dialogues.length) {
+                        showDialogue(sceneIndex, currentDialogueIndex);
+                    } else {
+                        // 当前场景没有更多对话，尝试下一个场景
+                        currentSceneIndex = sceneIndex + 1;
+                        currentDialogueIndex = 0;
+                        if (currentSceneIndex < gameData.scenes.length) {
+                            setTimeout(() => {
+                                loadScene(currentSceneIndex);
+                            }, 500);
+                        } else {
+                            showMessage('游戏场景已全部完成', 2000);
+                        }
+                    }
+                } else {
+                    showMessage('场景索引错误，请重新开始', 2000);
+                }
+            }
+        }
+
+        // 更新角色显示
+        function updateCharacters(currentCharacter, currentPosition, dialogues, currentIndex) {
+            const leftChar = document.getElementById('leftCharacter');
+            const rightChar = document.getElementById('rightCharacter');
+            const characterLayer = document.getElementById('characterLayer');
+            
+            // 获取当前对话为止，左右两侧最后一次出现的角色
+            let leftCharacterName = null;
+            let rightCharacterName = null;
+
+            // 从当前对话往前遍历，找出左右两侧最后出现的角色
+            for (let i = currentIndex; i >= 0; i--) {
+                const dlg = dialogues[i];
+                // 跳过旁白（没有角色或position为空）
+                if (dlg.isNarrator || !dlg.character || dlg.character === '' || !dlg.position || dlg.position === '') {
+                    continue;
+                }
+                if (dlg.position === 'left' && !leftCharacterName) {
+                    leftCharacterName = dlg.character;
+                }
+                if (dlg.position === 'right' && !rightCharacterName) {
+                    rightCharacterName = dlg.character;
+                }
+                // 如果两个位置都找到了角色，可以提前退出
+                if (leftCharacterName && rightCharacterName) {
+                    break;
+                }
+            }
+
+            // 如果还没找全，继续向后查找（可能场景中只有单侧角色）
+            if (!leftCharacterName || !rightCharacterName) {
+                for (let i = currentIndex + 1; i < dialogues.length; i++) {
+                    const dlg = dialogues[i];
+                    // 跳过旁白（没有角色或position为空）
+                    if (dlg.isNarrator || !dlg.character || dlg.character === '' || !dlg.position || dlg.position === '') {
+                        continue;
+                    }
+                    if (dlg.position === 'left' && !leftCharacterName) {
+                        leftCharacterName = dlg.character;
+                    }
+                    if (dlg.position === 'right' && !rightCharacterName) {
+                        rightCharacterName = dlg.character;
+                    }
+                }
+            }
+
+            // 判断是否只有一个角色
+            const isSingleCharacter = (leftCharacterName && !rightCharacterName) || (!leftCharacterName && rightCharacterName);
+            
+            // 如果只有一个角色，调整布局为居中
+            if (isSingleCharacter) {
+                characterLayer.classList.add('single-character');
+            } else {
+                characterLayer.classList.remove('single-character');
+            }
+
+            // 显示左侧角色（如果存在）
+            if (leftCharacterName) {
+                // 检查当前说话的角色是否在左侧且是这个角色
+                const isCurrentSpeaker = currentPosition === 'left' && currentCharacter === leftCharacterName;
+                // 如果只有一个角色，居中显示
+                if (isSingleCharacter && !rightCharacterName) {
+                    // 隐藏右侧，左侧居中
+                    hideCharacter(rightChar);
+                    showCharacter(leftChar, leftCharacterName, isCurrentSpeaker, 'center');
+                } else {
+                    showCharacter(leftChar, leftCharacterName, isCurrentSpeaker, 'left');
+                }
+            } else {
+                hideCharacter(leftChar);
+            }
+
+            // 显示右侧角色（如果存在）
+            if (rightCharacterName) {
+                // 检查当前说话的角色是否在右侧且是这个角色
+                const isCurrentSpeaker = currentPosition === 'right' && currentCharacter === rightCharacterName;
+                // 如果只有一个角色，居中显示
+                if (isSingleCharacter && !leftCharacterName) {
+                    // 隐藏左侧，右侧居中
+                    hideCharacter(leftChar);
+                    showCharacter(rightChar, rightCharacterName, isCurrentSpeaker, 'center');
+                } else {
+                    showCharacter(rightChar, rightCharacterName, isCurrentSpeaker, 'right');
+                }
+            } else {
+                hideCharacter(rightChar);
+            }
+        }
+
+        // 显示角色
+        function showCharacter(characterElement, characterName, isSpeaking, position) {
+            const imgPath = getCharacterImagePath(characterName);
+            const characterLayer = document.getElementById('characterLayer');
+            const isSingle = characterLayer.classList.contains('single-character');
+            
+            // 更新角色图片
+            characterElement.innerHTML = `<img src="${imgPath}" alt="${characterName}" onerror="this.style.display='none'">`;
+            
+            // 更新位置类 - 确保完全移除所有位置类后再添加新的
+            characterElement.classList.remove('left', 'right', 'center');
+            
+            // 处理小李的黑色剪影样式
+            if (characterName === '小李') {
+                characterElement.classList.add('black-silhouette');
+            } else {
+                characterElement.classList.remove('black-silhouette');
+            }
+            
+            // 处理所有张大爷相关的特殊放大样式
+            if (characterName === '张大爷悲伤') {
+                characterElement.classList.add('zhang-daye-sad');
+                characterElement.classList.add('zhang-daye');
+            } else if (characterName === '张大爷开心' || characterName === '张建国' || characterName === '张大爷' || characterName.includes('张大爷')) {
+                characterElement.classList.remove('zhang-daye-sad');
+                characterElement.classList.add('zhang-daye');
+            } else {
+                characterElement.classList.remove('zhang-daye-sad');
+                characterElement.classList.remove('zhang-daye');
+            }
+            
+            // 清除所有可能的内联样式（让CSS来控制）
+            characterElement.style.width = '';
+            characterElement.style.maxWidth = '';
+            characterElement.style.padding = '';
+            characterElement.style.margin = '';
+            characterElement.style.marginLeft = '';
+            characterElement.style.marginRight = '';
+            characterElement.style.flex = '';
+            
+            if (position) {
+                characterElement.classList.add(position);
+            }
+            
+            // 只有在必要时才使用内联样式覆盖
+            if (position === 'center' && isSingle) {
+                // 单人对话，强制居中
+                characterElement.style.width = 'auto';
+                characterElement.style.maxWidth = '50%';
+                characterElement.style.margin = '0 auto';
+            }
+            
+            characterElement.classList.add('show');
+            
+            // 更新亮度状态
+            if (isSpeaking) {
+                characterElement.classList.add('bright');
+                characterElement.classList.remove('dimmed');
+            } else {
+                characterElement.classList.add('dimmed');
+                characterElement.classList.remove('bright');
+            }
+        }
+
+        // 隐藏角色
+        function hideCharacter(characterElement) {
+            characterElement.classList.remove('show', 'bright', 'dimmed');
+            characterElement.innerHTML = '';
+        }
+
+        // 隐藏所有角色
+        function hideAllCharacters() {
+            hideCharacter(document.getElementById('leftCharacter'));
+            hideCharacter(document.getElementById('rightCharacter'));
+        }
+
+        // 打字效果
+        // 打字效果的定时器
+        let typingTimer = null;
+
+        function typeText(text, callback) {
+            if (!text) {
+                text = '';
+            }
+            
+            // 清除之前的打字效果
+            if (typingTimer) {
+                clearTimeout(typingTimer);
+                typingTimer = null;
+            }
+            
+            isTyping = true;
+            const dialogueText = document.getElementById('dialogueText');
+            if (!dialogueText) {
+                console.error('dialogueText element not found');
+                isTyping = false;
+                return;
+            }
+            
+            // 清空文本内容
+            dialogueText.textContent = '';
+            let index = 0;
+
+            function typeChar() {
+                if (index < text.length && isTyping) {
+                    dialogueText.textContent += text[index];
+                    index++;
+                    // 根据快进状态调整打字速度
+                    const typingSpeed = isFastForward ? (normalTypingSpeed / fastForwardSpeed) : normalTypingSpeed;
+                    typingTimer = setTimeout(typeChar, typingSpeed);
+                } else {
+                    isTyping = false;
+                    typingTimer = null;
+                    // 如果提供了回调函数，执行它
+                    if (callback && typeof callback === 'function') {
+                        callback();
+                    }
+                    // 注意：自动播放的调度应该由showDialogue中的回调函数来处理，
+                    // 这里不再自动调用scheduleAutoPlay，避免重复调用
+                }
+            }
+
+            typeChar();
+        }
+
+        // 下一条对话
+        function nextDialogue() {
+            // 如果选择界面正在显示，不响应点击
+            const choiceOverlay = document.getElementById('choiceOverlay');
+            if (choiceOverlay.classList.contains('show')) {
+                return;
+            }
+
+            // 如果当前对话有选择选项且文字已显示完整，显示选择界面
+            if (window.currentDialogueHasChoice && !isTyping) {
+                const choiceData = window.currentDialogueHasChoice;
+                showChoices(choiceData.choices, choiceData.sceneIndex, choiceData.dialogueIndex);
+                window.currentDialogueHasChoice = null;
+                return;
+            }
+
+            if (isTyping) {
+                // 如果正在打字，直接显示完整文本
+                // 安全检查
+                if (currentSceneIndex >= gameData.scenes.length) {
+                    console.error('场景索引超出范围:', currentSceneIndex);
+                    isTyping = false;
+                    return;
+                }
+                
+                const scene = gameData.scenes[currentSceneIndex];
+                if (!scene || !scene.dialogues || currentDialogueIndex >= scene.dialogues.length) {
+                    console.error('无效的对话索引:', currentSceneIndex, currentDialogueIndex);
+                    isTyping = false;
+                    return;
+                }
+                
+                const dialogue = scene.dialogues[currentDialogueIndex];
+                if (!dialogue) {
+                    console.error('对话数据不存在:', currentSceneIndex, currentDialogueIndex);
+                    isTyping = false;
+                    return;
+                }
+                
+                const dialogueTextElement = document.getElementById('dialogueText');
+                if (dialogueTextElement) {
+                    dialogueTextElement.textContent = dialogue.text;
+                }
+                isTyping = false;
+                
+                // 如果对话有选择点，标记但不自动显示，等待下次点击
+                if (dialogue.hasChoice && dialogue.choices) {
+                    window.currentDialogueHasChoice = {
+                        choices: dialogue.choices,
+                        sceneIndex: currentSceneIndex,
+                        dialogueIndex: currentDialogueIndex
+                    };
+                } else {
+                    window.currentDialogueHasChoice = null;
+                }
+                
+                // 如果开启了自动播放且没有选择点，启动自动播放定时器
+                if (isAutoPlay && !window.currentDialogueHasChoice) {
+                    scheduleAutoPlay();
+                }
+                return;
+            }
+
+            // 安全检查：确保场景索引有效
+            if (currentSceneIndex >= gameData.scenes.length) {
+                console.error('场景索引超出范围:', currentSceneIndex);
+                showMessage('游戏场景错误，请重新开始', 2000);
+                return;
+            }
+            
+            const scene = gameData.scenes[currentSceneIndex];
+            if (!scene || !scene.dialogues) {
+                console.error('无效的场景数据:', currentSceneIndex);
+                showMessage('游戏场景错误，请重新开始', 2000);
+                return;
+            }
+            
+            currentDialogueIndex++;
+            
+            // 检查是否还有更多对话
+            if (currentDialogueIndex < scene.dialogues.length) {
+                showDialogue(currentSceneIndex, currentDialogueIndex);
+                // 如果开启了自动播放，在显示对话后会通过typeText的回调自动继续
+            } else {
+                // 没有更多对话了，检查是否是结局场景
+                if (scene.isEndingScene && scene.endingId) {
+                    // 显示结局界面
+                    showEndingScreen(scene.endingId);
+                } else {
+                    // 不是结局场景，但对话已结束，尝试加载下一个场景
+                    currentSceneIndex++;
+                    currentDialogueIndex = 0;
+                    if (currentSceneIndex < gameData.scenes.length) {
+                        setTimeout(() => {
+                            loadScene(currentSceneIndex);
+                        }, 500);
+                    } else {
+                        // 没有更多场景了
+                        console.warn('所有场景已完成');
+                        showMessage('游戏结束！', 2000);
+                    }
+                }
+            }
+        }
+
+        // 切换自动播放
+        function toggleAutoPlay() {
+            isAutoPlay = !isAutoPlay;
+            const autoPlayBtn = document.getElementById('autoPlayBtn');
+            if (autoPlayBtn) {
+                if (isAutoPlay) {
+                    autoPlayBtn.textContent = '自动播放 [ON]';
+                    autoPlayBtn.classList.add('active');
+                    startAutoPlay();
+                } else {
+                    autoPlayBtn.textContent = '自动播放 [OFF]';
+                    autoPlayBtn.classList.remove('active');
+                    stopAutoPlay();
+                }
+            }
+        }
+
+        // 启动自动播放
+        function startAutoPlay() {
+            if (!isAutoPlay) return;
+            
+            // 如果当前正在打字，等待打字完成
+            if (isTyping) {
+                return;
+            }
+            
+            // 如果选择界面正在显示，停止自动播放
+            const choiceOverlay = document.getElementById('choiceOverlay');
+            if (choiceOverlay && choiceOverlay.classList.contains('show')) {
+                stopAutoPlay();
+                return;
+            }
+            
+            // 如果当前对话有选择选项，停止自动播放
+            if (window.currentDialogueHasChoice) {
+                stopAutoPlay();
+                return;
+            }
+            
+            // 安排自动播放
+            scheduleAutoPlay();
+        }
+
+        // 停止自动播放
+        function stopAutoPlay() {
+            if (autoPlayTimer) {
+                clearTimeout(autoPlayTimer);
+                autoPlayTimer = null;
+            }
+        }
+
+        // 安排自动播放（延迟后自动执行下一条对话）
+        function scheduleAutoPlay() {
+            if (!isAutoPlay) return;
+            
+            // 清除之前的定时器
+            stopAutoPlay();
+            
+            // 检查是否应该继续自动播放
+            const choiceOverlay = document.getElementById('choiceOverlay');
+            if (choiceOverlay && choiceOverlay.classList.contains('show')) {
+                stopAutoPlay();
+                return;
+            }
+            
+            if (window.currentDialogueHasChoice) {
+                stopAutoPlay();
+                return;
+            }
+            
+            // 设置定时器，延迟后自动执行下一条对话
+            // 根据快进状态调整自动播放延迟
+            const delay = isFastForward ? (autoPlayDelay / fastForwardSpeed) : autoPlayDelay;
+            autoPlayTimer = setTimeout(() => {
+                if (isAutoPlay && !isTyping) {
+                    nextDialogue();
+                }
+            }, delay);
+        }
+
+        // 显示结局界面
+        function showEndingScreen(endingId) {
+            // 停止自动播放
+            stopAutoPlay();
+            isAutoPlay = false;
+            const autoPlayBtn = document.getElementById('autoPlayBtn');
+            if (autoPlayBtn) {
+                autoPlayBtn.textContent = '自动播放 [OFF]';
+                autoPlayBtn.classList.remove('active');
+            }
+            
+            const endingScreen = document.getElementById('endingScreen');
+            const endingTitle = document.getElementById('endingTitle');
+            const endingText = document.getElementById('endingText');
+            
+            // 获取结局数据
+            const ending = endingData[endingId];
+            if (!ending) {
+                console.error('未找到结局数据:', endingId);
+                return;
+            }
+            
+            // 记录解锁的结局到localStorage
+            unlockEnding(endingId);
+            
+            // 重置从结局馆查看的标志（游戏内查看结局）
+            viewingEndingFromGallery = false;
+            
+            // 设置结局内容
+            endingTitle.textContent = ending.title;
+            endingText.textContent = ending.text;
+            
+            // 隐藏游戏界面
+            const gameContainer = document.getElementById('gameContainer');
+            gameContainer.classList.add('hidden');
+            
+            // 显示结局界面
+            endingScreen.classList.add('show');
+        }
+
+        // 解锁结局
+        function unlockEnding(endingId) {
+            try {
+                let unlockedEndings = JSON.parse(localStorage.getItem('unlockedEndings') || '[]');
+                if (!unlockedEndings.includes(endingId)) {
+                    unlockedEndings.push(endingId);
+                    localStorage.setItem('unlockedEndings', JSON.stringify(unlockedEndings));
+                }
+            } catch (e) {
+                console.error('解锁结局失败:', e);
+            }
+        }
+
+        // 获取已解锁的结局列表
+        function getUnlockedEndings() {
+            try {
+                return JSON.parse(localStorage.getItem('unlockedEndings') || '[]');
+            } catch (e) {
+                console.error('获取解锁结局列表失败:', e);
+                return [];
+            }
+        }
+
+        // 从结局界面返回主菜单
+        // 显示确认对话框
+        function showConfirm(message, onConfirm, onCancel) {
+            const confirmOverlay = document.getElementById('confirmOverlay');
+            const confirmMessage = document.getElementById('confirmMessage');
+            const confirmOkBtn = document.getElementById('confirmOkBtn');
+            const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+            
+            confirmMessage.textContent = message;
+            confirmOverlay.classList.add('show');
+            
+            // 移除之前的事件监听器（如果存在）
+            const newOkBtn = confirmOkBtn.cloneNode(true);
+            const newCancelBtn = confirmCancelBtn.cloneNode(true);
+            confirmOkBtn.parentNode.replaceChild(newOkBtn, confirmOkBtn);
+            confirmCancelBtn.parentNode.replaceChild(newCancelBtn, confirmCancelBtn);
+            
+            // 绑定新的事件监听器
+            newOkBtn.addEventListener('click', () => {
+                confirmOverlay.classList.remove('show');
+                if (onConfirm && typeof onConfirm === 'function') {
+                    onConfirm();
+                }
+            });
+            
+            newCancelBtn.addEventListener('click', () => {
+                confirmOverlay.classList.remove('show');
+                if (onCancel && typeof onCancel === 'function') {
+                    onCancel();
+                }
+            });
+        }
+
+        // 返回主菜单（从游戏中）
+        function returnToMainMenu() {
+            // 显示确认对话框
+            showConfirm(
+                '确定要返回主菜单吗？未保存的进度将丢失。',
+                () => {
+                    // 确认后的操作
+                    // 停止自动播放
+                    stopAutoPlay();
+                    
+                    // 停止音效（但不停止BGM，BGM会持续播放）
+                    stopSound();
+                    // 注意：不停止BGM，BGM会从主菜单开始一直播放到退出游戏
+                    
+                    // 隐藏游戏容器（移除show类即可，不需要设置内联样式）
+                    const gameContainer = document.getElementById('gameContainer');
+                    if (gameContainer) {
+                        gameContainer.classList.remove('show');
+                        // 不设置display: none，让CSS类控制显示/隐藏
+                    }
+                    
+                    // 隐藏对话层（移除show类即可）
+                    const dialogueLayer = document.getElementById('dialogueLayer');
+                    if (dialogueLayer) {
+                        dialogueLayer.style.display = '';
+                    }
+                    
+                    // 隐藏选择界面
+                    hideChoices();
+                    
+                    // 隐藏所有角色
+                    hideAllCharacters();
+                    
+                    // 重置游戏状态
+                    currentSceneIndex = 0;
+                    currentDialogueIndex = 0;
+                    dialogueHistory = [];
+                    dialogueStack = [];
+                    playerChoices = {};
+                    isTyping = false;
+                    
+                    // 清除打字定时器
+                    if (typingTimer) {
+                        clearTimeout(typingTimer);
+                        typingTimer = null;
+                    }
+                    
+                    // 重置自动播放按钮状态
+                    const autoPlayBtn = document.getElementById('autoPlayBtn');
+                    if (autoPlayBtn) {
+                        autoPlayBtn.textContent = '自动播放 [OFF]';
+                        autoPlayBtn.classList.remove('active');
+                    }
+                    
+                    // 显示主菜单
+                    showStartMenu();
+                },
+                () => {
+                    // 取消后的操作（什么都不做）
+                }
+            );
+        }
+
+        function returnToMenuFromEnding() {
+            // 隐藏结局界面
+            const endingScreen = document.getElementById('endingScreen');
+            endingScreen.classList.remove('show');
+            
+            // 如果是从结局馆查看的，返回结局馆
+            if (viewingEndingFromGallery) {
+                viewingEndingFromGallery = false;
+                showEndingGallery();
+                return;
+            }
+            
+            // 停止自动播放
+            stopAutoPlay();
+            
+            // 停止音效（但不停止BGM，BGM会持续播放）
+            stopSound();
+            // 注意：不停止BGM，BGM会从主菜单开始一直播放到退出游戏
+            
+            // 隐藏游戏容器（移除show类即可，不需要设置内联样式）
+            const gameContainer = document.getElementById('gameContainer');
+            if (gameContainer) {
+                gameContainer.classList.remove('show');
+                // 不设置display: none，让CSS类控制显示/隐藏
+            }
+            
+            // 重置游戏状态
+            currentSceneIndex = 0;
+            currentDialogueIndex = 0;
+            dialogueHistory = [];
+            dialogueStack = [];
+            playerChoices = {};
+            hideAllCharacters();
+            
+            // 显示主菜单（BGM会继续播放，不会重新开始）
+            showStartMenu();
+        }
+
+        // 全屏功能
+        document.getElementById('fullscreenBtn').addEventListener('click', function() {
+            const container = document.getElementById('gameContainer');
+            if (!document.fullscreenElement) {
+                container.requestFullscreen().catch(err => {
+                    alert('无法进入全屏模式: ' + err.message);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        });
+
+        // 键盘支持
+        document.addEventListener('keydown', function(e) {
+            // 如果前情提要显示，按空格或回车关闭它
+            const prologueScreen = document.getElementById('prologueScreen');
+            if (prologueScreen.classList.contains('show')) {
+                if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    closePrologue();
+                }
+                return;
+            }
+            
+            // 如果选择界面显示，不响应键盘
+            const choiceOverlay = document.getElementById('choiceOverlay');
+            if (choiceOverlay.classList.contains('show')) {
+                // 可以用数字键1、2选择
+                if (e.key === '1') {
+                    const buttons = document.querySelectorAll('.choice-btn');
+                    if (buttons[0]) buttons[0].click();
+                } else if (e.key === '2') {
+                    const buttons = document.querySelectorAll('.choice-btn');
+                    if (buttons[1]) buttons[1].click();
+                }
+                return;
+            }
+            
+            // 如果快捷键说明界面显示，按ESC关闭它
+            const shortcutsScreen = document.getElementById('shortcutsScreen');
+            if (shortcutsScreen && shortcutsScreen.classList.contains('show')) {
+                if (e.key === 'Escape') {
+                    closeShortcuts();
+                }
+                return;
+            }
+            
+            // 如果游戏介绍、结局馆、剧情树或设置界面显示，按ESC关闭它们
+            const introScreen = document.getElementById('introScreen');
+            const endingGallery = document.getElementById('endingGallery');
+            const storyTree = document.getElementById('storyTree');
+            const settingsScreen = document.getElementById('settingsScreen');
+            const endingScreen = document.getElementById('endingScreen');
+            if (introScreen.classList.contains('show')) {
+                if (e.key === 'Escape') {
+                    closeIntro();
+                }
+                return;
+            }
+            if (endingGallery.classList.contains('show')) {
+                if (e.key === 'Escape') {
+                    closeEndingGallery();
+                }
+                return;
+            }
+            if (storyTree.classList.contains('show')) {
+                if (e.key === 'Escape') {
+                    closeStoryTree();
+                }
+                return;
+            }
+            if (settingsScreen && settingsScreen.classList.contains('show')) {
+                if (e.key === 'Escape') {
+                    closeSettings();
+                }
+                return;
+            }
+            if (endingScreen.classList.contains('show')) {
+                // 结局界面显示时，按空格或回车返回主菜单
+                if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    returnToMenuFromEnding();
+                }
+                return;
+            }
+            
+            // Shift键切换自动播放
+            if (e.key === 'Shift') {
+                e.preventDefault();
+                toggleAutoPlay();
+                return;
+            }
+            
+            // Ctrl键启动快进
+            if (e.key === 'Control') {
+                e.preventDefault();
+                startFastForward();
+                return;
+            }
+            
+            // 游戏中的对话继续
+            if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                nextDialogue();
+            }
+        });
+        
+        // Ctrl键释放时停止快进
+        document.addEventListener('keyup', function(e) {
+            if (e.key === 'Control') {
+                stopFastForward();
+            }
+        });
+        
+        // 处理窗口失去焦点时停止快进
+        window.addEventListener('blur', function() {
+            stopFastForward();
+        });
+
+        // 显示居中提示消息
+        function showMessage(text, duration = 2000) {
+            const messageOverlay = document.getElementById('messageOverlay');
+            const messageBox = document.getElementById('messageBox');
+            
+            messageBox.textContent = text;
+            messageOverlay.classList.add('show');
+            
+            // 自动隐藏
+            setTimeout(() => {
+                messageOverlay.classList.remove('show');
+            }, duration);
+        }
+
+        // 保存游戏
+        function saveGame() {
+            const saveData = {
+                currentSceneIndex: currentSceneIndex,
+                currentDialogueIndex: currentDialogueIndex,
+                playerChoices: playerChoices,
+                dialogueHistory: dialogueHistory,
+                dialogueStack: dialogueStack,
+                timestamp: Date.now()
+            };
+            
+            try {
+                localStorage.setItem('galgame_save', JSON.stringify(saveData));
+                showMessage('游戏已保存！');
+            } catch (error) {
+                console.error('保存失败:', error);
+                showMessage('保存失败，请检查浏览器设置。');
+            }
+        }
+
+        // 读取游戏
+        function loadGame() {
+            try {
+                const saveDataStr = localStorage.getItem('galgame_save');
+                if (!saveDataStr) {
+                    showMessage('没有找到存档！');
+                    return;
+                }
+                
+                const saveData = JSON.parse(saveDataStr);
+                
+                // 恢复游戏状态
+                currentSceneIndex = saveData.currentSceneIndex || 0;
+                currentDialogueIndex = saveData.currentDialogueIndex || 0;
+                playerChoices = saveData.playerChoices || {};
+                dialogueHistory = saveData.dialogueHistory || [];
+                dialogueStack = saveData.dialogueStack || [];
+                
+                // 加载场景
+                loadScene(currentSceneIndex);
+                // 移除读取成功提示
+            } catch (error) {
+                console.error('读取失败:', error);
+                showMessage('读取失败，存档可能已损坏。');
+            }
+        }
+
+        // 上一句对话
+        function previousDialogue() {
+            // 如果选择界面显示，关闭它并回到选择前的对话
+            const choiceOverlay = document.getElementById('choiceOverlay');
+            if (choiceOverlay.classList.contains('show')) {
+                hideChoices();
+                // 如果当前对话有选择点，重新显示当前对话（这样会显示选择选项）
+                if (window.currentDialogueHasChoice) {
+                    return;
+                }
+                // 否则继续回退
+            }
+
+            // 如果正在打字，先停止并显示完整文字
+            if (isTyping) {
+                const scene = gameData.scenes[currentSceneIndex];
+                const dialogue = scene.dialogues[currentDialogueIndex];
+                document.getElementById('dialogueText').textContent = dialogue.text;
+                isTyping = false;
+                return;
+            }
+
+            // 如果对话栈为空或只有当前对话，无法返回
+            if (dialogueStack.length <= 1) {
+                showMessage('已经是第一句对话了！');
+                return;
+            }
+
+            // 移除当前对话
+            const currentStackItem = dialogueStack.pop();
+            
+            // 移除当前对话的历史记录
+            if (dialogueHistory.length > 0 && currentStackItem && !currentStackItem.isChoicePoint) {
+                const lastItem = dialogueHistory[dialogueHistory.length - 1];
+                if (lastItem && lastItem.sceneIndex === currentSceneIndex && 
+                    lastItem.dialogueIndex === currentDialogueIndex) {
+                    dialogueHistory.pop();
+                }
+            }
+
+            // 获取上一个对话，如果遇到选择点则继续往前查找
+            let prevDialogue = null;
+            let foundNonChoiceDialogue = false;
+            
+            // 从栈顶往下查找，跳过选择点，找到真正的前一句对话
+            for (let i = dialogueStack.length - 1; i >= 0; i--) {
+                const stackItem = dialogueStack[i];
+                if (!stackItem.isChoicePoint) {
+                    prevDialogue = stackItem;
+                    foundNonChoiceDialogue = true;
+                    // 移除选择点和当前对话之后的所有项
+                    dialogueStack = dialogueStack.slice(0, i + 1);
+                    break;
+                }
+            }
+            
+            // 如果没有找到非选择点的对话，说明已经是第一句了
+            if (!foundNonChoiceDialogue || !prevDialogue) {
+                showMessage('已经是第一句对话了！');
+                return;
+            }
+            
+            // 回退到找到的前一句对话
+            currentSceneIndex = prevDialogue.sceneIndex;
+            currentDialogueIndex = prevDialogue.dialogueIndex;
+            
+            // 如果场景不同，需要重新加载场景背景
+            const scene = gameData.scenes[currentSceneIndex];
+            const backgroundLayer = document.getElementById('backgroundLayer');
+            backgroundLayer.style.backgroundImage = `url('${scene.background}')`;
+            
+            // 隐藏所有角色
+            hideAllCharacters();
+            
+            // 移除对应的历史记录
+            if (dialogueHistory.length > 0) {
+                // 移除所有在prevDialogue之后的记录
+                const lastIndex = dialogueHistory.findIndex(item => 
+                    item.sceneIndex === currentSceneIndex && 
+                    item.dialogueIndex === currentDialogueIndex
+                );
+                if (lastIndex >= 0) {
+                    dialogueHistory = dialogueHistory.slice(0, lastIndex + 1);
+                } else {
+                    // 如果找不到，移除最后一个
+                    dialogueHistory.pop();
+                }
+            }
+            
+            // 显示对话（不添加到历史，因为它已经在历史中了）
+            setTimeout(() => {
+                showDialogueWithoutHistory(currentSceneIndex, currentDialogueIndex);
+                updatePrevButton();
+            }, 300);
+        }
+
+        // 显示对话（不添加到历史记录，用于回退）
+        function showDialogueWithoutHistory(sceneIndex, dialogueIndex) {
+            const scene = gameData.scenes[sceneIndex];
+            const dialogue = scene.dialogues[dialogueIndex];
+            const characterName = dialogue.character || '';
+            const position = dialogue.position || '';
+            const text = dialogue.text || '';
+            const isNarrator = dialogue.isNarrator || (!characterName || characterName === '');
+            const dialogueLayer = document.getElementById('dialogueLayer');
+
+            // 处理旁白
+            if (isNarrator) {
+                hideAllCharacters();
+                dialogueLayer.classList.add('narrator');
+                document.getElementById('speakerName').textContent = '';
+            } else {
+                dialogueLayer.classList.remove('narrator');
+                // 更新角色显示
+                updateCharacters(characterName, position, scene.dialogues, dialogueIndex);
+                
+                // 显示说话者名称和对话
+                let displayName = characterName.replace(/\d+$/, '');
+                // 将所有张大爷相关的角色名改为"我"
+                if (displayName === '张建国' || displayName === '张大爷' || displayName.includes('张大爷')) {
+                    displayName = '我';
+                }
+                document.getElementById('speakerName').textContent = displayName;
+            }
+            
+            document.getElementById('dialogueText').textContent = text;
+            isTyping = false;
+            
+            // 更新上一句按钮状态
+            updatePrevButton();
+            
+            // 清除选择标记
+            window.currentDialogueHasChoice = null;
+        }
+
+        // 更新上一句按钮状态
+        function updatePrevButton() {
+            const prevBtn = document.getElementById('prevBtn');
+            if (dialogueStack.length <= 1) {
+                prevBtn.disabled = true;
+            } else {
+                prevBtn.disabled = false;
+            }
+        }
+
+        // 显示对话历史
+        function showDialogueHistory() {
+            const historyScreen = document.getElementById('dialogueHistoryScreen');
+            const historyList = document.getElementById('dialogueHistoryList');
+            
+            // 清空列表
+            historyList.innerHTML = '';
+            
+            if (dialogueHistory.length === 0) {
+                historyList.innerHTML = '<p style="text-align: center; color: #666; padding: 20px;">暂无对话记录</p>';
+            } else {
+                // 显示所有对话记录
+                dialogueHistory.forEach((item, index) => {
+                    const historyItem = document.createElement('div');
+                    historyItem.className = 'dialogue-history-item';
+                    historyItem.innerHTML = `
+                        <div class="speaker">${item.character}</div>
+                        <div class="text">${item.text}</div>
+                    `;
+                    historyList.appendChild(historyItem);
+                });
+            }
+            
+            // 显示历史记录界面
+            historyScreen.classList.add('show');
+        }
+
+        // 关闭对话历史
+        function closeDialogueHistory() {
+            const historyScreen = document.getElementById('dialogueHistoryScreen');
+            historyScreen.classList.remove('show');
+        }
+
+        // 跳过到选项环节
+        function skipToChoice() {
+            // 如果选择界面正在显示，不执行
+            const choiceOverlay = document.getElementById('choiceOverlay');
+            if (choiceOverlay.classList.contains('show')) {
+                return;
+            }
+
+            // 如果当前对话有选择点，直接显示选择界面
+            if (window.currentDialogueHasChoice) {
+                const choiceData = window.currentDialogueHasChoice;
+                // 停止打字效果
+                isTyping = false;
+                // 显示完整文本
+                const scene = gameData.scenes[choiceData.sceneIndex];
+                const dialogue = scene.dialogues[choiceData.dialogueIndex];
+                document.getElementById('dialogueText').textContent = dialogue.text;
+                // 显示选择界面
+                showChoices(choiceData.choices, choiceData.sceneIndex, choiceData.dialogueIndex);
+                return;
+            }
+
+            // 在当前场景中查找下一个有选择点的对话
+            const scene = gameData.scenes[currentSceneIndex];
+            for (let i = currentDialogueIndex + 1; i < scene.dialogues.length; i++) {
+                const dialogue = scene.dialogues[i];
+                if (dialogue.hasChoice && dialogue.choices) {
+                    // 找到选择点，跳转到那里
+                    currentDialogueIndex = i;
+                    // 停止打字效果
+                    isTyping = false;
+                    // 显示对话并显示选择界面
+                    showDialogue(currentSceneIndex, i);
+                    // 延迟显示选择界面
+                    setTimeout(() => {
+                        if (dialogue.hasChoice && dialogue.choices) {
+                            showChoices(dialogue.choices, currentSceneIndex, i);
+                        }
+                    }, 500);
+                    return;
+                }
+            }
+
+            // 如果当前场景没有找到选择点，查找下一个场景
+            for (let sceneIdx = currentSceneIndex + 1; sceneIdx < gameData.scenes.length; sceneIdx++) {
+                const nextScene = gameData.scenes[sceneIdx];
+                for (let i = 0; i < nextScene.dialogues.length; i++) {
+                    const dialogue = nextScene.dialogues[i];
+                    if (dialogue.hasChoice && dialogue.choices) {
+                        // 找到选择点，跳转到那个场景
+                        currentSceneIndex = sceneIdx;
+                        currentDialogueIndex = i;
+                        // 停止打字效果
+                        isTyping = false;
+                        // 加载场景并显示对话
+                        loadScene(currentSceneIndex);
+                        // 延迟显示选择界面
+                        setTimeout(() => {
+                            if (dialogue.hasChoice && dialogue.choices) {
+                                showChoices(dialogue.choices, currentSceneIndex, i);
+                            }
+                        }, 1000);
+                        return;
+                    }
+                }
+            }
+
+            // 如果没有找到任何选择点，提示用户
+            showMessage('没有找到选项环节！');
+        }
+
+        // 初始化游戏
+        window.addEventListener('load', function() {
+            loadGameData();
+            initSettings(); // 初始化设置界面
+        });
+    </script>
+</body>
+</html>
+
